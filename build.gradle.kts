@@ -192,7 +192,7 @@ repositories {
 
     // Custom repositories for Minecraft and plugin-specific libraries
     maven("https://jitpack.io") { name = "JitPack" } // GitHub repository packages
-    maven("https://repo.codemc.org/repository/maven-public") { name = "CodeMC-Public" }
+    maven("https://repo.codemc.io/repository/maven-public") { name = "CodeMC-Public" }
     maven("https://libraries.minecraft.net/") { name = "MinecraftLibs" } // Official Minecraft libraries
     maven("https://hub.spigotmc.org/nexus/content/repositories/snapshots") { name = "Spigot-Snapshots" }
     maven("https://repo.codemc.io/repository/nms/") { name = "NMS-Repo" } // NMS (internal Minecraft code)
@@ -202,7 +202,7 @@ repositories {
     maven("https://mvn.lumine.io/repository/maven-public/") { name = "Lumine-Releases" } // Mythic mobs
     maven("https://repo.oraxen.com/releases") { name = "Oraxen" } // Custom items plugin
     maven("https://repo.nexomc.com/releases") { name = "Nexo" } // Custom items/blocks plugin
-    maven("https://repo.codemc.org/repository/bentoboxworld/") { name = "BentoBoxWorld-Repo" }
+    maven("https://repo.codemc.io/repository/bentoboxworld/") { name = "BentoBoxWorld-Repo" }
     maven("https://repo.extendedclip.com/releases/") { name = "Placeholder-API-Releases" }
 
     // Vendor-specific repositories scoped to the exact groups they host.
