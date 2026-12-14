@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -938,7 +937,6 @@ class IslandTest extends CommonTestSetup {
 
     @Test
     void testSetHistory() {
-        List<org.bukkit.event.entity.EntityExplodeEvent> empty = Collections.emptyList();
         island.setHistory(Collections.emptyList());
         assertTrue(island.getHistory().isEmpty());
     }
@@ -1056,6 +1054,32 @@ class IslandTest extends CommonTestSetup {
         island.setMetaData(meta);
         assertTrue(island.getMetaData().isPresent());
         assertEquals("value", island.getMetaData().get().get("key").asString());
+    }
+
+    @Test
+    void testSetMetaDataImmutableMapIsCopiedAndMutable() {
+        island.setMetaData(Map.of("key", new MetaDataValue("value")));
+        Map<String, MetaDataValue> meta = island.getMetaData().get();
+        assertEquals("value", meta.get("key").asString());
+        assertDoesNotThrow(() -> meta.put("other", new MetaDataValue(true)));
+        assertTrue(island.getMetaData("other").get().asBoolean());
+    }
+
+    @Test
+    void testSetMetaDataDoesNotMutateCallerMap() {
+        Map<String, MetaDataValue> meta = new HashMap<>();
+        island.setMetaData(meta);
+        island.putMetaData("key", new MetaDataValue("value"));
+        assertTrue(meta.isEmpty());
+    }
+
+    @Test
+    void testCopyConstructorCopiesMetaData() {
+        island.putMetaData("key", new MetaDataValue("value"));
+        Island copy = new Island(island);
+        assertEquals("value", copy.getMetaData("key").get().asString());
+        copy.putMetaData("key", new MetaDataValue("changed"));
+        assertEquals("value", island.getMetaData("key").get().asString());
     }
 
     // ======================== Primaries ========================

@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Keyed;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
 import org.bukkit.Sound;
@@ -652,7 +653,7 @@ public class YamlDatabaseHandler<T> extends AbstractDatabaseHandler<T> {
             case null -> "null";
 
             // UUID has its own serialization, that is not picked up automatically
-            case UUID uuid -> object.toString();
+            case UUID _ -> object.toString();
 
             // Only the world name is needed for worlds
             case World w -> w.getName();
@@ -791,16 +792,16 @@ public class YamlDatabaseHandler<T> extends AbstractDatabaseHandler<T> {
         try {
             String name = value.toUpperCase(Locale.ENGLISH);
             // Backwards compatibility for upgrade to 1.16.1
-            if (name.equals("PIG_ZOMBIE") || name.equals("ZOMBIFIED_PIGLIN")) {
-                return Enums.getIfPresent(EntityType.class, "ZOMBIFIED_PIGLIN")
-                        .or(Enums.getIfPresent(EntityType.class, "PIG_ZOMBIE").or(EntityType.PIG));
+            if (EntityType.class.equals(enumClass) && name.equals("PIG_ZOMBIE")) {
+                name = "ZOMBIFIED_PIGLIN";
             }
             // Backwards compatibility for upgrade to 1.20.4
-            if (name.equals("GRASS") && Enums.getIfPresent(EntityType.class, "SHORT_GRASS").isPresent()) {
-                return Enums.getIfPresent(EntityType.class, "SHORT_GRASS");
+            if (Material.class.equals(enumClass) && name.equals("GRASS")
+                    && Enums.getIfPresent(Material.class, "SHORT_GRASS").isPresent()) {
+                name = "SHORT_GRASS";
             }
             return Enum.valueOf(enumClass, name);
-        } catch (Exception e) {
+        } catch (Exception _) {
             // This value does not exist - probably admin typed it wrongly
             plugin.logError("Error in YML file: " + value + " is not a valid value in the enum " + enumClass.getCanonicalName() + "!");
             plugin.logError("Options are : ");

@@ -8,13 +8,11 @@ import org.bukkit.World;
 import org.bukkit.event.inventory.ClickType;
 
 import world.bentobox.bentobox.BentoBox;
-import world.bentobox.bentobox.api.addons.GameModeAddon;
 import world.bentobox.bentobox.api.events.flags.FlagProtectionChangeEvent;
 import world.bentobox.bentobox.api.flags.Flag;
 import world.bentobox.bentobox.api.localization.TextVariables;
 import world.bentobox.bentobox.api.panels.Panel;
 import world.bentobox.bentobox.api.panels.PanelItem;
-import world.bentobox.bentobox.api.panels.TabbedPanel;
 import world.bentobox.bentobox.api.user.User;
 import world.bentobox.bentobox.database.objects.Island;
 import world.bentobox.bentobox.lists.Flags;
@@ -65,11 +63,8 @@ public class CycleClick implements PanelItem.ClickHandler {
             + " has no world associated with it. Please report this bug to the author.");
             return true;
         }
-        // This click listener is used with TabbedPanel and SettingsTabs only
-        TabbedPanel tp = (TabbedPanel)panel;
-        SettingsTab st = (SettingsTab)tp.getActiveTab();
-        // Get the island for this tab
-        island = st.getIsland();
+        // Get the island the panel is about
+        island = SettingsTab.getIsland(panel);
         this.user = user2;
         changeOccurred = false;
         // Permission prefix
@@ -159,16 +154,10 @@ public class CycleClick implements PanelItem.ClickHandler {
     }
 
     private void leftShiftClick(Flag flag, World world) {
-        if (!plugin.getIWM().getHiddenFlags(world).contains(flag.getID())) {
-            plugin.getIWM().getHiddenFlags(world).add(flag.getID());
-            user.getPlayer().playSound(user.getLocation(), Sound.BLOCK_GLASS_BREAK, 1F, 1F);
-        } else {
-            plugin.getIWM().getHiddenFlags(world).remove(flag.getID());
-            user.getPlayer().playSound(user.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 1F, 1F);
-        }
-        // Save changes
-        plugin.getIWM().getAddon(world).ifPresent(GameModeAddon::saveWorldSettings);
-
+        boolean hide = !flag.isHidden(world);
+        flag.setHidden(world, hide);
+        user.getPlayer().playSound(user.getLocation(), hide ? Sound.BLOCK_GLASS_BREAK : Sound.BLOCK_NOTE_BLOCK_CHIME,
+                1F, 1F);
     }
 
     /**

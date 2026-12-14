@@ -181,7 +181,15 @@ public class ServerCompatibility {
         /**
          * @since 3.18.0
          */
-        V26_2(Compatibility.COMPATIBLE),;
+        V26_2(Compatibility.COMPATIBLE),
+        /**
+         * @since 3.23.1
+         */
+        V26_3(Compatibility.COMPATIBLE),
+        /**
+         * @since 3.26.0
+         */
+        V26_4(Compatibility.COMPATIBLE);
 
         private final Compatibility compatibility;
 
@@ -274,7 +282,7 @@ public class ServerCompatibility {
         String serverSoftware = Bukkit.getServer().getVersion().split("-")[1];
         try {
             return ServerSoftware.valueOf(serverSoftware.toUpperCase(Locale.ENGLISH));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return ServerSoftware.UNKNOWN.setName(serverSoftware.toUpperCase(Locale.ENGLISH));
         }
     }
@@ -292,7 +300,7 @@ public class ServerCompatibility {
         serverVersion = serverVersion.replace(".", "_");
         try {
             return ServerVersion.valueOf("V" + serverVersion.toUpperCase(Locale.ENGLISH));
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

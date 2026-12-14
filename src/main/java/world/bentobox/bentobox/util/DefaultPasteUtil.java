@@ -36,6 +36,7 @@ import net.kyori.adventure.text.Component;
 import world.bentobox.bentobox.BentoBox;
 import world.bentobox.bentobox.api.localization.TextVariables;
 import world.bentobox.bentobox.api.user.User;
+import world.bentobox.bentobox.blueprints.BlueprintBooks;
 import world.bentobox.bentobox.blueprints.dataobjects.BlueprintBlock;
 import world.bentobox.bentobox.blueprints.dataobjects.BlueprintCreatureSpawner;
 import world.bentobox.bentobox.blueprints.dataobjects.BlueprintEntity;
@@ -92,7 +93,7 @@ public class DefaultPasteUtil {
     public static BlockData createBlockData(BlueprintBlock block) {
         try {
             return Bukkit.createBlockData(block.getBlockData());
-        } catch (Exception e) {
+        } catch (Exception _) {
             return convertBlockData(block);
         }
     }
@@ -112,7 +113,7 @@ public class DefaultPasteUtil {
                     break;
                 }
             }
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             // This may happen if the block type is no longer supported by the server
             plugin.logWarning("Blueprint references materials not supported on this server version.");
             plugin.logWarning("Load blueprint manually, check and save to fix for this server version.");
@@ -134,7 +135,7 @@ public class DefaultPasteUtil {
         // ItemFrames
         if (bs instanceof ItemFrame frame ) {
             if (!bpBlock.getInventory().isEmpty()) {
-                frame.setItem(bpBlock.getInventory().get(0));
+                frame.setItem(BlueprintBooks.resolve(island, bpBlock.getInventory().get(0)));
                 bs.update();
             }
         } else
@@ -149,7 +150,8 @@ public class DefaultPasteUtil {
                 Inventory ih = holder.getInventory();
                 // Double chests are pasted as two blocks so inventory is filled twice.
                 // This code stops over-filling for the first block.
-                bpBlock.getInventory().forEach(ih::setItem);
+                // Books marked with a tag are given their text
+                bpBlock.getInventory().forEach((slot, item) -> ih.setItem(slot, BlueprintBooks.resolve(island, item)));
             }
         // Mob spawners
             else if (bs instanceof CreatureSpawner spawner) {
@@ -230,7 +232,7 @@ public class DefaultPasteUtil {
             // Paintings are spawned with art and facing pre-applied at their anchor block,
             // otherwise the art is randomized and even-sized paintings shift position
             e = k.getType() == EntityType.PAINTING ? k.spawnPainting(location)
-                    : location.getWorld().spawnEntity(location, k.getType());
+                    : location.getWorld().spawnEntity(k.getSpawnLocation(location), k.getType());
         } catch (IllegalArgumentException ex) {
             // Hanging entities (item frames, paintings) cannot spawn without a block to attach to
             plugin.logWarning("Could not paste entity " + k.getType() + " at "
@@ -256,7 +258,7 @@ public class DefaultPasteUtil {
                 && plugin.getHooks().getHook("FancyNpcs").filter(FancyNpcsHook.class::isInstance).map(mmh -> {
                     try {
                         return ((FancyNpcsHook) mmh).spawnNpc(k.getNpc(), location);
-                    } catch (InvalidConfigurationException e) {
+                    } catch (InvalidConfigurationException _) {
                         plugin.logError("FancyNpc loading failed in blueprint.");
                         return false;
                     }
@@ -268,7 +270,7 @@ public class DefaultPasteUtil {
                 && plugin.getHooks().getHook("ZNPCsPlus").filter(ZNPCsPlusHook.class::isInstance).map(znpch -> {
                     try {
                         return ((ZNPCsPlusHook) znpch).spawnNpc(k.getNpc(), location);
-                    } catch (InvalidConfigurationException e) {
+                    } catch (InvalidConfigurationException _) {
                         plugin.logError("ZNPCsPlus loading failed in blueprint.");
                         return false;
                     }
@@ -276,13 +278,10 @@ public class DefaultPasteUtil {
             return true;
         }
         // MythicMobs entity
-        if (k.getMythicMobsRecord() != null && plugin.getHooks().getHook("MythicMobs")
-                .filter(mmh -> mmh instanceof MythicMobsHook)
+        return k.getMythicMobsRecord() != null && plugin.getHooks().getHook("MythicMobs")
+                .filter(MythicMobsHook.class::isInstance)
                 .map(mmh -> ((MythicMobsHook) mmh).spawnMythicMob(k.getMythicMobsRecord(), location))
-                .orElse(false)) {
-            return true;
-        }
-        return false;
+                .orElse(false);
     }
 
     /**

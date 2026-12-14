@@ -26,7 +26,14 @@ prefixes:
 general:
   success: <green>成功！</green>
   invalid: 無效
+  misplaced-addon:
+    moved: '<red>[name] 是 BentoBox 的附加元件，先前被放在 plugins 資料夾中。現已移至 plugins/BentoBox/addons。請重新啟動伺服器以載入它。</red>'
+    move-failed: '<red>[name] 是 BentoBox 的附加元件，必須放在 plugins/BentoBox/addons 中，而不是 plugins 資料夾。請將它移到該處並重新啟動伺服器。</red>'
+    duplicate: '<red>[name] 同時存在於 plugins 資料夾和 plugins/BentoBox/addons 中。請刪除 plugins 資料夾中的那一個並重新啟動伺服器。</red>'
   beta: <light_purple><bold>此指令仍處於 Beta 測試階段，請務必先做好備份！</bold></light_purple>
+  dialogs:
+    game-mode-selection:
+      title: '<green>選擇你的遊戲</green>'
   errors:
     command-cancelled: <red>指令已取消。</red>
     no-permission: <red>你沒有權限執行此指令（</red><gray>[permission]</gray><red>）。</red>
@@ -331,11 +338,14 @@ commands:
       description: 查詢玩家在自己的[prefix_island]或指定島主[prefix_island]中的權限等級
       rank-is: <green>權限等級為 </green><aqua>[rank] </aqua><green>（</green><aqua>[name]</aqua><green> 的[prefix_island]）。</green>
     setrank:
-      parameters: <玩家> <權限等級> [[prefix_island]島主]
-      description: 設定玩家在自己的[prefix_island]或指定島主[prefix_island]中的權限等級
-      unknown-rank: <red>未知的權限等級！</red>
-      not-possible: <red>權限等級必須高於訪客。</red>
-      rank-set: <green>已將 </green><aqua>[name]</aqua><green> 的[prefix_island]權限等級從 </green><aqua>[from] </aqua><green>變更為 </green><aqua>[to]</aqua><green>。</green>
+      parameters: <玩家> <等級> [[prefix_island]島主 | x,y,z]
+      description: '將玩家在其團隊[prefix_island]上、或在透過島主名稱或中心 x,y,z 指定的[prefix_island]上提升或降低到指定等級'
+      unknown-rank: '<red>未知的身份等級 [rank]。請選擇以下之一: </red><yellow>[ranks]</yellow>'
+      not-possible: '<red>權限等級必須高於訪客。</red>'
+      cannot-set-owner: '<red>無法設定或更改島主的身份等級。請使用 </red><yellow>setowner</yellow><red> 轉移擁有權。</red>'
+      already-rank: '<red>[name] 在此[prefix_island]上已經是 [rank]。</red>'
+      rank-set: '<green>已將 </green><aqua>[name]</aqua><green> 的[prefix_island]權限等級從 </green><aqua>[from] </aqua><green>變更為 </green><aqua>[to]</aqua><green>。</green>'
+      admin-changed-rank: '<gold>管理員已將你在 </gold><aqua>[name]</aqua><gold> 的[prefix_island]上的身份等級設定為 </gold><aqua>[rank]</aqua><gold>。</gold>'
     setprotectionlocation:
       parameters: '[x y z 座標]'
       description: 將目前位置或指定的 [x y z] 座標設為[prefix_island]的保護區域中心
@@ -437,6 +447,13 @@ commands:
         no-trash-instructions: 預設套件無法刪除
         permission: 權限
         no-permission: 無權限
+        preview: '玩家預覽'
+        preview-allowed: |-
+          <green>玩家可以預覽此藍圖組合</green>
+          <gray>點擊隱藏</gray>
+        preview-hidden: |-
+          <red>玩家無法預覽此藍圖組合</red>
+          <gray>點擊允許</gray>
         perm-required: 必須具備
         no-perm-required: 預設套件無法設定權限
         perm-not-required: 不需要
@@ -450,6 +467,7 @@ commands:
         new-bundle: 新增套件
         new-bundle-instructions: 點擊以建立新的套件
         name:
+          title: '請輸入名稱'
           quit: 結束
           prompt: 請輸入名稱，或輸入「quit」結束
           too-long: <red>名稱過長，最多只能使用 32 個字元。</red>
@@ -458,6 +476,7 @@ commands:
           success: 成功！
           conversation-prefix: '>'
         description:
+          title: '[name] 的描述'
           quit: 結束
           instructions: |
             請輸入 [name] 的多行說明，
@@ -495,6 +514,11 @@ commands:
         previous-page: <white>上一頁</white>
 
         commands:
+          title: '[name] 的指令'
+          help: |
+            <white>貼上此套件時執行的指令，每行一條。</white>
+            <white>支援預留位置 <green>[player]</green> 和 <green>[owner]</green>。</white>
+            <white>在前面加上 <green>[SUDO]</green> 可以玩家身分執行。</white>
           quit: 結束
           clear: 清除
           instructions: |
@@ -613,6 +637,11 @@ commands:
     confirm: <red>請在 </red><aqua>[seconds] 秒</aqua><red>內再次輸入此指令以確認。</red>
     previous-request-cancelled: <gold>已取消上一個確認請求。</gold>
     request-cancelled: <red>確認逾時，</red><aqua>已取消此請求。</aqua>
+    title: '<red>確定嗎？</red>'
+    dialog-body: '<gray>確認以繼續，或取消以中止。</gray>'
+    buttons:
+      confirm: '<green>確認</green>'
+      cancel: '<red>取消</red>'
   delay:
     previous-command-cancelled: <red>已取消上一個指令。</red>
     stand-still: <gold>請勿移動！將於 [seconds] 秒後傳送。</gold>
@@ -628,6 +657,8 @@ commands:
       teleported: <green>已將你傳送至家 </green><yellow>[number]</yellow><green>。</green>
       failure: <red>傳送失敗，請稍後再試。</red>
       unknown-home: <red>未知的家名稱！</red>
+      picker:
+        title: '<green>你想去哪裡？</green>'
     help:
       description: 島嶼主指令
     spawn:
@@ -640,11 +671,18 @@ commands:
       too-many-islands: <red>此世界中的[prefix_Islands]數量已達上限，沒有足夠的空間建立你的[prefix_island]。</red>
       cannot-create-island: <red>在限定時間內找不到可建立[prefix_island]的位置，請稍後再試……</red>
       unable-create-island: <red>無法建立你的[prefix_island]，請聯絡管理員。</red>
+      preview:
+        showing: '<green>這是 </green><white>[name]</white><green>。四處飛行看看吧。[number] 秒後會將你送回原處。</green>'
+        choose: '<green><bold>[選擇這個]</bold></green>'
+        back: '<yellow><bold>[返回列表]</bold></yellow>'
+        ended: '<gray>預覽結束。</gray>'
+        nothing: '<red>沒有可預覽的內容。</red>'
       creating-island: <green>正在為你的[prefix_island]尋找合適的位置……</green>
       you-cannot-make: <red>你不能再建立更多[prefix_Islands]了！</red>
       max-uses: <red>你不能再建立更多此類型的[prefix_island]了！</red>
       you-cannot-make-team: <red>隊伍成員無法在與隊伍[prefix_island]相同的世界中建立新的[prefix_Islands]。</red>
       pasting:
+        progress: '<green>建造中：</green><aqua>[number]%</aqua>'
         estimated-time: '<green>預估時間：</green><aqua>[number] </aqua><green>秒。</green>'
         blocks: '<green>正在逐一放置方塊：</green><aqua>[number] </aqua><green>個方塊……</green>'
         entities: '<green>正在生成實體：</green><aqua>[number] </aqua><green>個實體……</green>'
@@ -741,6 +779,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>點擊</aqua> <green>查看操作</green>'
+          kick: '<red>移出玩家</red>'
+          setowner: '<gold>設為島主</gold>'
+          leave: '<red>離開隊伍</red>'
+          accept: '<green>接受</green>'
+          reject: '<red>拒絕</red>'
+          back: '<white>返回</white>'
         tips:
           LEFT:
             name: <aqua>左鍵點擊</aqua>
@@ -828,6 +874,11 @@ commands:
         you-will-lose-your-island: |
           <red>警告！接受邀請後，</red>
           <red>你將失去所有[prefix_islands]！</red>
+        dialog:
+          title: '<green>來自 [name] 的隊伍邀請</green>'
+          body: '<gray>[name] 邀請你加入他們的島嶼。要接受嗎？</gray>'
+          accept: '<green>接受</green>'
+          decline: '<red>拒絕</red>'
         gui:
           titles:
             team-invite-panel: 邀請玩家
@@ -844,6 +895,12 @@ commands:
               # Optional description line shown above the click tips. Placeholders: [name], [display_name].
               description: ''
           enter-name: <green>請輸入玩家名稱：</green>
+          mode:
+            name: '<white>點擊玩家將</white>'
+            invite: '<green>邀請加入你的隊伍</green>'
+            coop: '<green>設為合作成員</green>'
+            trust: '<green>設為信任成員</green>'
+            change: '<gray>點擊切換</gray>'
           tips:
             LEFT:
               name: <aqua>左鍵點擊</aqua>
@@ -881,6 +938,8 @@ commands:
           you-rejected-invite: <green>你已拒絕加入[prefix_an-island]的邀請。</green>
           name-rejected-your-invite: <red>[name] 拒絕了你加入[prefix_island]的邀請！</red>
         cancel:
+          success: '<green>已撤回對 </green><aqua>[name]</aqua><green> 的邀請。</green>'
+          no-invite: '<red>[name] 沒有尚未回應的島嶼邀請。</red>'
           description: 取消尚未處理的[prefix_island]加入邀請
       leave:
         cannot-leave: <red>島主無法離開隊伍！請先將島主身分轉讓，或移除所有隊伍成員。</red>
@@ -984,6 +1043,15 @@ protection:
       name: 悅靈與銅魔像互動
       description: 允許與悅靈及銅魔像互相給予或取回物品
       hint: 已停用悅靈與銅魔像互動
+    ALLOW_MOBS:
+      description: |-
+        <green>即使動物或怪物</green>
+        <green>生成已關閉，</green>
+        <green>也永遠會生成的</green>
+        <green>實體。</green>
+      name: '<yellow>永遠允許的實體類型</yellow>'
+      always: '<green>永遠生成</green>'
+      flags: '<gray>依生成旗標決定</gray>'
     ANIMAL_NATURAL_SPAWN:
       name: 動物自然生成
       description: 切換是否允許動物自然生成
@@ -1206,6 +1274,11 @@ protection:
       description: 切換是否允許使用
       name: 工作台
       hint: 已停用工作台使用
+    CREEPER_BLOCK_DAMAGE:
+      description: |-
+        <green>切換是否允許苦力怕</green>
+        <green>破壞此島嶼上的方塊。</green>
+      name: 苦力怕破壞方塊
     CREEPER_DAMAGE:
       description: |-
         <green>切換是否允許苦力怕</green>
@@ -1472,6 +1545,14 @@ protection:
       name: 命名牌
       description: 切換是否允許使用
       hint: 已停用命名牌互動
+    PVP_OUTSIDE_ISLANDS:
+      name: 島嶼外 PVP
+      description: |-
+        <red>啟用/停用沒有島嶼之處</red>
+        <red>的 PVP。</red>
+
+        <green>在島嶼上一律套用該島嶼</green>
+        <green>自己的 PVP 設定。</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: 保護範圍外自然生成生物
       description: |-
@@ -2036,6 +2117,8 @@ panel:
 
 # This section contains values for BentoBox panels.
 panels:
+  settings:
+    title: '[tab]'
   # The section of translations used in [prefix_Island] Homes Panel
   island_homes:
     title: <dark_green><bold>你的[prefix_island]家</bold></dark_green>
@@ -2126,14 +2209,46 @@ panels:
     next:
       name: <white><bold>下一頁</bold></white>
       description: <gray>切換至第 [number] 頁</gray>
+  picker:
+    back:
+      name: '<white><bold>返回</bold></white>'
+      description: '<gray>不選擇並返回。</gray>'
+    inventory:
+      name: '<white><bold>或使用你的物品欄</bold></white>'
+      description: '<gray>點擊你物品欄中的物品來選擇它。</gray>'
+    search:
+      name: '<white><bold>搜尋</bold></white>'
+      description: '<gray>只顯示包含指定文字的名稱。</gray>'
+      clear-name: '<white><bold>清除搜尋</bold></white>'
+      clear-description: '<gray>重新顯示全部。</gray>'
+      title: '<white>搜尋</white>'
+      field: '名稱包含'
+      button: '<green>搜尋</green>'
   tips:
     click-to-next: <yellow>點擊 </yellow><gray>即可前往下一頁。</gray>
     click-to-previous: <yellow>點擊 </yellow><gray>即可返回上一頁。</gray>
+    right-click-to-preview: '<yellow>右鍵點擊 </yellow><gray>預覽</gray>'
     click-to-choose: <yellow>點擊 </yellow><gray>即可選擇。</gray>
     click-to-toggle: <yellow>點擊 </yellow><gray>即可切換。</gray>
     left-click-to-cycle-down: <yellow>左鍵點擊 </yellow><gray>即可循環切換至上一個。</gray>
     right-click-to-cycle-up: <yellow>右鍵點擊 </yellow><gray>即可循環切換至下一個。</gray>
 
+prompts:
+  buttons:
+    submit: '<green>送出</green>'
+  chat:
+    instructions: '<gray>請在聊天欄輸入你的回答，或輸入 </gray><aqua>[cancel]</aqua><gray> 取消。</gray>'
+    lines-instructions: '<gray>請在聊天欄每次輸入一行。輸入 </gray><aqua>[done]</aqua><gray> 完成，或輸入 </gray><aqua>[cancel]</aqua><gray> 取消。</gray>'
+    confirm-instructions: '<gray>請在聊天欄輸入 </gray><aqua>[confirm]</aqua><gray> 以確認。輸入其他內容將取消。</gray>'
+    cancel-word: '取消'
+    done-word: '完成'
+    confirm-word: '確認'
+    timed-out: '<red>沒有回答 - 請求已取消。</red>'
+  errors:
+    empty: '<red>請先輸入內容。</red>'
+    too-long: '<red>太長了。最多 [number] 個字元。</red>'
+    not-a-number: '<red>這不是有效的數字。</red>'
+    out-of-range: '<red>請輸入 [min] 到 [max] 之間的數字。</red>'
 successfully-loaded: |2
 
   <gold>  ____             _        ____</gold>

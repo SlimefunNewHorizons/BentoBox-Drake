@@ -235,7 +235,7 @@ class IslandCacheTest extends CommonTestSetup {
         UUID newOwnerUUID = UUID.randomUUID();
         ic.setOwner(island, newOwnerUUID);
 
-        Mockito.verify(island).setOwner(newOwnerUUID);
+        verify(island).setOwner(newOwnerUUID);
         assertEquals(island, ic.getIsland(world, newOwnerUUID));
     }
 
@@ -382,6 +382,27 @@ class IslandCacheTest extends CommonTestSetup {
         ic.addIsland(island);
         ic.setIslandById(island);
         ic.removePlayer(island, owner);
+    }
+
+    /**
+     * Test for {@link IslandCache#removeIslandFromUUIDIndex(Island)}. The island
+     * must no longer be associated with any player, but must stay cached and
+     * known at its location so the region purge can still reap it.
+     */
+    @Test
+    void testRemoveIslandFromUUIDIndex() {
+        ic.addIsland(island);
+        assertEquals(island, ic.getIsland(world, owner));
+
+        ic.removeIslandFromUUIDIndex(island);
+
+        // Not associated with the player any more
+        assertTrue(ic.getIslands(world, owner).isEmpty());
+        assertNull(ic.getIsland(world, owner));
+        assertFalse(ic.hasIsland(world, owner));
+        // Still cached and still occupying its grid slot
+        assertEquals(island, ic.getIslandById("uniqueId"));
+        assertEquals(island, ic.getIslandAt(island.getCenter()));
     }
 
     /**

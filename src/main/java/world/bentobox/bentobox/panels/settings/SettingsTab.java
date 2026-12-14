@@ -12,13 +12,11 @@ import java.util.stream.Collectors;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.conversations.ConversationFactory;
 import org.bukkit.event.inventory.ClickType;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 
 import world.bentobox.bentobox.BentoBox;
-import world.bentobox.bentobox.api.commands.island.conversations.ConfirmPrompt;
 import world.bentobox.bentobox.api.flags.Flag;
 import world.bentobox.bentobox.api.flags.Flag.HideWhen;
 import world.bentobox.bentobox.api.flags.Flag.Mode;
@@ -30,6 +28,7 @@ import world.bentobox.bentobox.api.panels.PanelItem.ClickHandler;
 import world.bentobox.bentobox.api.panels.Tab;
 import world.bentobox.bentobox.api.panels.TabbedPanel;
 import world.bentobox.bentobox.api.panels.builders.PanelItemBuilder;
+import world.bentobox.bentobox.api.prompts.Prompts;
 import world.bentobox.bentobox.api.user.User;
 import world.bentobox.bentobox.database.objects.Island;
 import world.bentobox.bentobox.lists.Flags;
@@ -54,6 +53,25 @@ public class SettingsTab implements Tab, ClickHandler {
     protected TabbedPanel parent;
 
     private final Map<UUID, Flag.Mode> currentMode = new HashMap<>();
+
+    /**
+     * Resolves the island that a settings panel is about, for use by flag click handlers. A panel
+     * built from a template carries the island itself; a {@link TabbedPanel} that has not been
+     * given one carries it on its active settings tab.
+     * @param panel - the panel that was clicked
+     * @return the island, or null if the panel is not about an island
+     * @since 3.23.1
+     */
+    @Nullable
+    public static Island getIsland(Panel panel) {
+        if (panel.getIsland() != null) {
+            return panel.getIsland();
+        }
+        if (panel instanceof TabbedPanel tp && tp.getActiveTab() instanceof SettingsTab st) {
+            return st.getIsland();
+        }
+        return null;
+    }
 
     /**
      * Show a tab of settings
@@ -149,8 +167,7 @@ public class SettingsTab implements Tab, ClickHandler {
         flags.removeAll(toBeRemoved);
 
         return flags.stream().map(
-                (f -> f.toPanelItem(plugin, user, world, island,
-                        plugin.getIWM().getHiddenFlags(world).contains(f.getID()))))
+                (f -> f.toPanelItem(plugin, user, world, island, f.isHidden(world))))
                 .toList();
     }
 
@@ -197,19 +214,12 @@ public class SettingsTab implements Tab, ClickHandler {
                     .description(user.getTranslation(PROTECTION_PANEL + "reset-to-default.description"))
                     .clickHandler((panel, user1, clickType, slot) -> {
                         user.closeInventory(); // let them see the confirmation
-                        String confirmation = user
-                                .getTranslationOrNothing(PROTECTION_PANEL + "reset-to-default.confirm");
-                        if (confirmation.isBlank()) {
-                            confirmation = "confirm";
-                        }
-                        new ConversationFactory(BentoBox.getInstance()).withModality(true).withLocalEcho(false)
-                                .withTimeout(90)
-                                .withFirstPrompt(new ConfirmPrompt(user, plugin,
-                                        PROTECTION_PANEL + "reset-to-default.instructions",
-                                        confirmation, () -> {
+                        Prompts.confirm(user).message(PROTECTION_PANEL + "reset-to-default.description")
+                                .onConfirm(() -> {
                                     island.setFlagsDefaults();
                                     user.getPlayer().playSound(user.getLocation(), Sound.ENTITY_TNT_PRIMED, 1F, 1F);
-                                })).buildConversation(user.getPlayer()).begin();
+                                    user.sendMessage("general.success");
+                                }).open();
                         return true;
                     })
                     .build());
@@ -223,7 +233,7 @@ public class SettingsTab implements Tab, ClickHandler {
      * @return {@code true} if the flag is visible to the user
      */
     private boolean isVisibleToUser(Flag flag) {
-        return user.isOp() || !plugin.getIWM().getHiddenFlags(world).contains(flag.getID());
+        return user.isOp() || !flag.isHidden(world);
     }
 
     /**
@@ -235,12 +245,11 @@ public class SettingsTab implements Tab, ClickHandler {
         if (user.isOp()) {
             return true;
         }
-        List<String> hiddenFlags = plugin.getIWM().getHiddenFlags(world);
         var addon = plugin.getIWM().getAddon(world);
         return plugin.getFlagsManager().getFlags().stream()
                 .filter(f -> f.getType().equals(type) && !f.getMode().equals(Mode.TOP_ROW))
                 .filter(f -> addon.isEmpty() || f.getGameModes().isEmpty() || f.getGameModes().contains(addon.get()))
-                .anyMatch(f -> !hiddenFlags.contains(f.getID()));
+                .anyMatch(f -> !f.isHidden(world));
     }
 
     /* (non-Javadoc)

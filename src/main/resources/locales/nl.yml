@@ -20,6 +20,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Klik om [command] uit te voeren]'
   success: '<green>Succes!</green>'
   invalid: Ongeldig
+  misplaced-addon:
+    moved: '<red>[name] is een BentoBox-addon en stond in de map plugins. Het is verplaatst naar plugins/BentoBox/addons. Herstart de server om het te laden.</red>'
+    move-failed: '<red>[name] is een BentoBox-addon en hoort in plugins/BentoBox/addons, niet in de map plugins. Verplaats het daarheen en herstart de server.</red>'
+    duplicate: '<red>[name] staat zowel in de map plugins als in plugins/BentoBox/addons. Verwijder het exemplaar in de map plugins en herstart de server.</red>'
   beta: '<light_purple><bold>Deze opdracht is in bèta. Zorg ervoor dat je back -ups hebt!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Commando geannuleerd.</red>'
@@ -414,15 +418,14 @@ commands:
         eigenaar
       rank-is: '<green>rang is </green><aqua>[rank] </aqua><green>op </green><aqua>[name] </aqua><green>''s eiland.</green>'
     setrank:
-      parameters: <speler> <rank> [eilandeigenaar]
-      description: >-
-        bepaal de rang van een speler op zijn of haar eiland of op het eiland
-        van de eigenaar
-      unknown-rank: '<red>Onbekende rang!</red>'
+      parameters: <speler> <rang> [[prefix_island] eigenaar | x,y,z]
+      description: 'promoveer of degradeer een speler naar een rang op het [prefix_island] van zijn team, of op het [prefix_island] aangeduid met de eigenaar of het x,y,z-middelpunt'
+      unknown-rank: '<red>Onbekende rang [rank]. Kies uit: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Rang moet hoger zijn dan bezoeker.</red>'
-      rank-set: >-
-        <green>Rang ingesteld van </green><aqua>[from] </aqua><green>naar </green><aqua>[to] </aqua><green>op </green><aqua>[name] </aqua><green>'s</green>
-        eiland.
+      cannot-set-owner: '<red>Je kunt de rang van de eigenaar niet instellen of wijzigen. Gebruik </red><yellow>setowner</yellow><red> om het eigendom over te dragen.</red>'
+      already-rank: '<red>[name] is al [rank] op dit [prefix_island].</red>'
+      rank-set: '<green>Rang ingesteld van </green><aqua>[from] </aqua><green>naar </green><aqua>[to] </aqua><green>op </green><aqua>[name] </aqua><green>''s</green> eiland.'
+      admin-changed-rank: '<gold>Een admin heeft je rang op het [prefix_island] van </gold><aqua>[name]</aqua><gold> ingesteld op </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: '[x y z coördinaten]'
       description: >-
@@ -540,6 +543,13 @@ commands:
         no-trash-instructions: Kan standaardbundel niet weggooien
         permission: Toestemming
         no-permission: Geen toestemming
+        preview: 'Voorbeeld voor spelers'
+        preview-allowed: |-
+          <green>Spelers kunnen deze bundel bekijken</green>
+          <gray>Klik om te verbergen</gray>
+        preview-hidden: |-
+          <red>Spelers kunnen deze bundel niet bekijken</red>
+          <gray>Klik om toe te staan</gray>
         perm-required: Verplicht
         no-perm-required: Kan geen permissie instellen voor standaardbundel
         perm-not-required: Niet verplicht
@@ -553,6 +563,7 @@ commands:
         new-bundle: Nieuwe bundel
         new-bundle-instructions: Klik om een nieuwe bundel te maken
         name:
+          title: 'Voer een naam in'
           quit: stoppen
           prompt: Voer een naam in of 'quit' om te stoppen
           too-long: '<red>Te lang</red>'
@@ -563,6 +574,7 @@ commands:
           success: Succes!
           conversation-prefix: '>'
         description:
+          title: 'Beschrijving van [name]'
           quit: stoppen
           instructions: |
             Voer een beschrijving van meerdere regels in voor [name]
@@ -592,6 +604,11 @@ commands:
         edit-commands: Klik om commando's te bewerken
         no-commands: Geen commando's ingesteld
         commands:
+          title: 'Commando''s voor [name]'
+          help: |
+            <white>Commando's die worden uitgevoerd wanneer deze bundel wordt geplakt, één per regel.</white>
+            <white>Ondersteunt de plaatshouders <green>[player]</green> en <green>[owner]</green>.</white>
+            <white>Zet <green>[SUDO]</green> ervoor om het als de speler uit te voeren.</white>
           quit: stoppen
           clear: wissen
           instructions: |
@@ -767,6 +784,12 @@ commands:
       unable-create-island: >-
         <red>Uw eiland kon niet worden gegenereerd, neem contact op met een</red>
         beheerder.
+      preview:
+        showing: '<green>Dit is </green><white>[name]</white><green>. Vlieg eromheen. Over [number] seconden word je teruggebracht.</green>'
+        choose: '<green><bold>[Deze kiezen]</bold></green>'
+        back: '<yellow><bold>[Terug naar de lijst]</bold></yellow>'
+        ended: '<gray>Voorbeeld afgelopen.</gray>'
+        nothing: '<red>Er is niets om te bekijken.</red>'
       creating-island: '<green>Een plek vinden voor uw eiland ...</green>'
       you-cannot-make: '<red>Je kunt geen eilanden meer maken!</red>'
       max-uses: '<red>Je kunt geen meer van dat type [prefix_island] maken!</red>'
@@ -774,6 +797,7 @@ commands:
         <red>Teamleden kunnen geen eilanden maken in dezelfde wereld als hun team</red>
         [prefix_island].
       pasting:
+        progress: '<green>Bouwen: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Geschatte tijd: </green><aqua>[number]</aqua><green>seconden.</green>'
         blocks: '<green>Building it blok voor blok: </green><aqua>[number] </aqua><green>blokken in totaal ...</green>'
         entities: '<green>Het vullen met entiteiten: </green><aqua>[number]</aqua><green>entiteiten in totaal ...</green>'
@@ -878,6 +902,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Klik</aqua> <green>voor acties</green>'
+          kick: '<red>Speler schoppen</red>'
+          setowner: '<gold>Eigenaar maken</gold>'
+          leave: '<red>Team verlaten</red>'
+          accept: '<green>Accepteren</green>'
+          reject: '<red>Weigeren</red>'
+          back: '<white>Terug</white>'
         tips:
           LEFT:
             name: '<aqua>Linker Klik</aqua>'
@@ -978,6 +1010,12 @@ commands:
               <aqua>Zoeken naar</aqua>
               <red>[name]</red>
           enter-name: '<green>Voer naam in:</green>'
+          mode:
+            name: '<white>Klikken op een speler</white>'
+            invite: '<green>Nodigt hem uit voor je team</green>'
+            coop: '<green>Maakt hem coöp</green>'
+            trust: '<green>Vertrouwt hem</green>'
+            change: '<gray>Klik om te wijzigen</gray>'
           tips:
             LEFT:
               name: '<aqua>Linker Muisklik</aqua>'
@@ -1026,6 +1064,8 @@ commands:
           name-rejected-your-invite: '<red>[name] heeft je eilanduitnodiging afgewezen!</red>'
         cancel:
           description: annuleer de lopende uitnodiging om lid te worden van je eiland
+          success: '<green>Uitnodiging voor </green><aqua>[name]</aqua><green> ingetrokken.</green>'
+          no-invite: '<red>[name] heeft geen openstaande uitnodiging voor jouw eiland.</red>'
       leave:
         cannot-leave: >-
           <red>Eigenaren kunnen niet vertrekken! Word eerst lid, of schop alle</red>
@@ -1136,6 +1176,15 @@ protection:
       name: Allay & Copper Golem-interactie
       description: Sta toe om items te geven en af te nemen van Allay en Copper Golem
       hint: Allay & Copper Golem-interactie uitgeschakeld
+    ALLOW_MOBS:
+      description: |-
+        <green>Entiteiten die altijd</green>
+        <green>spawnen, zelfs als het</green>
+        <green>spawnen van dieren of</green>
+        <green>monsters uit staat.</green>
+      name: '<yellow>Altijd toegestane entiteitstypes</yellow>'
+      always: '<green>Spawnt altijd</green>'
+      flags: '<gray>Volgt de spawn-vlaggen</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Schakel het natuurlijke uitzetten van dieren in of uit
       name: Dierlijke natuurlijke spawn
@@ -1357,6 +1406,11 @@ protection:
       description: Toggle gebruik
       name: Werkbanken
       hint: Toegang tot werkbank uitgeschakeld
+    CREEPER_BLOCK_DAMAGE:
+      description: |
+        <green>Schakel in/uit of creepers</green>
+        <green>blokken breken op dit eiland</green>
+      name: Creeper-blokschade
     CREEPER_DAMAGE:
       description: |
         <green>Schakel creeper-</green>
@@ -1623,6 +1677,14 @@ protection:
       name: Naamplaatjes
       description: Toggle gebruik
       hint: Interactie met naamlabel uitgeschakeld
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP buiten eilanden
+      description: |-
+        <red>PVP in-/uitschakelen waar</red>
+        <red>geen eiland is.</red>
+
+        <green>Op een eiland geldt altijd de</green>
+        <green>eigen PVP-instelling van dat eiland.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Natuurlijke spawning buiten bereik
       description: |-
@@ -2183,6 +2245,8 @@ panel:
         <green>Sta BentoBox toe om verbinding te maken met GitHub in</green>
         <green>de configuratie of probeer het later opnieuw.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<dark_green><bold>Jouw [prefix_island] huizen</bold></dark_green>'
     buttons:
@@ -2253,13 +2317,45 @@ panels:
     next:
       name: '<white><bold>Volgende Pagina</bold></white>'
       description: '<gray>Schakel over naar pagina [number]</gray>'
+  picker:
+    back:
+      name: '<white><bold>Terug</bold></white>'
+      description: '<gray>Ga terug zonder te kiezen.</gray>'
+    inventory:
+      name: '<white><bold>Of gebruik je inventaris</bold></white>'
+      description: '<gray>Klik op een voorwerp in je eigen inventaris om het te kiezen.</gray>'
+    search:
+      name: '<white><bold>Zoeken</bold></white>'
+      description: '<gray>Toon alleen namen die een tekst bevatten.</gray>'
+      clear-name: '<white><bold>Zoekopdracht wissen</bold></white>'
+      clear-description: '<gray>Toon alles weer.</gray>'
+      title: '<white>Zoeken</white>'
+      field: 'Naam bevat'
+      button: '<green>Zoeken</green>'
   tips:
     click-to-next: '<yellow>Klik </yellow><gray>voor volgende.</gray>'
     click-to-previous: '<yellow>Klik </yellow><gray>voor vorige.</gray>'
+    right-click-to-preview: '<yellow>Rechtsklik </yellow><gray>voor een voorbeeld.</gray>'
     click-to-choose: '<yellow>Klik </yellow><gray>om te selecteren.</gray>'
     click-to-toggle: '<yellow>Klik </yellow><gray>om te schakelen.</gray>'
     left-click-to-cycle-down: '<yellow>Linker Klik </yellow><gray>om naar beneden te cycelen.</gray>'
     right-click-to-cycle-up: '<yellow>Rechtsklik </yellow><gray>om omhoog te cykelen.</gray>'
+prompts:
+  buttons:
+    submit: '<green>Verzenden</green>'
+  chat:
+    instructions: '<gray>Typ je antwoord in de chat, of typ </gray><aqua>[cancel]</aqua><gray> om te annuleren.</gray>'
+    lines-instructions: '<gray>Typ één regel per keer in de chat. Typ </gray><aqua>[done]</aqua><gray> om af te ronden of </gray><aqua>[cancel]</aqua><gray> om te annuleren.</gray>'
+    confirm-instructions: '<gray>Typ </gray><aqua>[confirm]</aqua><gray> in de chat om te bevestigen. Al het andere annuleert.</gray>'
+    cancel-word: 'annuleren'
+    done-word: 'klaar'
+    confirm-word: 'bevestigen'
+    timed-out: '<red>Geen antwoord - verzoek geannuleerd.</red>'
+  errors:
+    empty: '<red>Typ eerst iets.</red>'
+    too-long: '<red>Dat is te lang. De limiet is [number] tekens.</red>'
+    not-a-number: '<red>Dat is geen geldig getal.</red>'
+    out-of-range: '<red>Voer een getal in van [min] tot [max].</red>'
 successfully-loaded: >
 
   <gold>____ _ ____</gold>

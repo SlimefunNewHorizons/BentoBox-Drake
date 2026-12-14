@@ -21,6 +21,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Klicken, um [command] auszuführen]'
   success: '<green>Erfolg!</green>'
   invalid: Ungültig
+  misplaced-addon:
+    moved: '<red>[name] ist ein BentoBox-Addon und lag im Ordner plugins. Es wurde nach plugins/BentoBox/addons verschoben. Starte den Server neu, um es zu laden.</red>'
+    move-failed: '<red>[name] ist ein BentoBox-Addon und gehört nach plugins/BentoBox/addons, nicht in den Ordner plugins. Verschiebe es dorthin und starte den Server neu.</red>'
+    duplicate: '<red>[name] liegt sowohl im Ordner plugins als auch in plugins/BentoBox/addons. Lösche die Datei im Ordner plugins und starte den Server neu.</red>'
   beta: '<light_purple><bold>Dieser Befehl ist in Beta. Stellen Sie sicher, dass Sie Backups haben!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Befehl abgebrochen.</red>'
@@ -407,13 +411,14 @@ commands:
       description: Den Rang eines Spielers auf seiner Insel erhalten
       rank-is: '<green>Der Rang ist [rank] auf ihrer Insel.</green>'
     setrank:
-      parameters: <player> <rank> [Insels Besitzer]
-      description: >-
-        Den Rang eines Spielers auf seiner Insel oder der Insel des Besitzers
-        festlegen
-      unknown-rank: '<red>Unbekannter Rang!</red>'
+      parameters: <Spieler> <Rang> [[prefix_island]-Besitzer | x,y,z]
+      description: 'befördert oder degradiert einen Spieler auf einen Rang auf seiner Team-[prefix_island] oder auf der [prefix_island], die über den Besitzer oder das x,y,z-Zentrum angegeben wird'
+      unknown-rank: '<red>Unbekannter Rang [rank]. Wähle einen von: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Der Rang muss höher sein als Besucher.</red>'
+      cannot-set-owner: '<red>Der Rang des Besitzers kann nicht gesetzt oder geändert werden. Nutze </red><yellow>setowner</yellow><red>, um das Eigentum zu übertragen.</red>'
+      already-rank: '<red>[name] hat auf dieser [prefix_island] bereits den Rang [rank].</red>'
       rank-set: '<green>Rang von</green><aqua>[from]</aqua><green>auf</green><aqua>[to]</aqua><green>gesetzt für</green><aqua>[name]</aqua><green>''s Insel.</green>'
+      admin-changed-rank: '<gold>Ein Admin hat deinen Rang auf der [prefix_island] von </gold><aqua>[name]</aqua><gold> auf </gold><aqua>[rank]</aqua><gold> gesetzt.</gold>'
     setprotectionlocation:
       parameters: '[x y z Koordinaten]'
       description: >-
@@ -529,6 +534,13 @@ commands:
         no-trash-instructions: Standardpaket kann nicht gelöscht werden
         permission: Berechtigung
         no-permission: Keine Permission
+        preview: 'Spieler-Vorschau'
+        preview-allowed: |-
+          <green>Spieler können dieses Bundle ansehen</green>
+          <gray>Klicken zum Verbergen</gray>
+        preview-hidden: |-
+          <red>Spieler können dieses Bundle nicht ansehen</red>
+          <gray>Klicken zum Erlauben</gray>
         perm-required: Erforderlich
         no-perm-required: Perm für Standardpaket kann nicht festgelegt werden
         perm-not-required: Nicht erforderlich
@@ -542,6 +554,7 @@ commands:
         new-bundle: Neues Bundle
         new-bundle-instructions: Zum Erstellen eines neuen Bundles anklicken
         name:
+          title: 'Namen eingeben'
           quit: Beenden
           prompt: Gib einen Namen ein, oder 'quit' zum Beenden
           too-long: '<red>Zu lang</red>'
@@ -552,6 +565,7 @@ commands:
           success: Erfolg!
           conversation-prefix: '>'
         description:
+          title: 'Beschreibung von [name]'
           quit: Beenden
           instructions: |-
             Gib eine mehrzeilige Beschreibung für [name] ein.
@@ -581,6 +595,11 @@ commands:
         edit-commands: Klicke um Befehle zu bearbeiten
         no-commands: Keine Befehle gesetzt
         commands:
+          title: 'Befehle für [name]'
+          help: |
+            <white>Befehle, die beim Einfügen dieses Bundles ausgeführt werden, einer pro Zeile.</white>
+            <white>Unterstützt die Platzhalter <green>[player]</green> und <green>[owner]</green>.</white>
+            <white>Mit <green>[SUDO]</green> davor wird der Befehl als Spieler ausgeführt.</white>
           quit: beenden
           clear: leeren
           instructions: |
@@ -762,6 +781,12 @@ commands:
       unable-create-island: >-
         <red>Deine Insel konnte nicht generiert werden, bitte kontaktiere einen</red>
         Admin.
+      preview:
+        showing: '<green>Das ist </green><white>[name]</white><green>. Flieg herum. In [number] Sekunden wirst du zurückgebracht.</green>'
+        choose: '<green><bold>[Dieses wählen]</bold></green>'
+        back: '<yellow><bold>[Zurück zur Liste]</bold></yellow>'
+        ended: '<gray>Vorschau beendet.</gray>'
+        nothing: '<red>Es gibt nichts anzusehen.</red>'
       creating-island: '<green>Einen Ort für deine Insel finden...</green>'
       you-cannot-make: '<red>Du kannst keine weiteren Inseln erschaffen!</red>'
       max-uses: '<red>Von dieser Art Inseln kann man keine weiteren machen!</red>'
@@ -769,6 +794,7 @@ commands:
         <red>Teammitglieder können keine Inseln in derselben Welt wie ihre</red>
         Teaminsel erstellen.
       pasting:
+        progress: '<green>Bauen: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Geschätzte Zeit:</green><aqua>[number]</aqua><green>Sekunden.</green>'
         blocks: '<green>Block für Block aufbauen:</green><aqua>[number]</aqua><green>Blöcke insgesamt...</green>'
         entities: '<green>Füllen mit Entitäten:</green><aqua>[number]</aqua><green>Entitäten insgesamt...</green>'
@@ -875,6 +901,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Klicken</aqua> <green>für Aktionen</green>'
+          kick: '<red>Spieler rauswerfen</red>'
+          setowner: '<gold>Zum Besitzer machen</gold>'
+          leave: '<red>Team verlassen</red>'
+          accept: '<green>Annehmen</green>'
+          reject: '<red>Ablehnen</red>'
+          back: '<white>Zurück</white>'
         tips:
           LEFT:
             name: '<aqua>Linksklick</aqua>'
@@ -981,6 +1015,12 @@ commands:
               <aqua>Suche nach</aqua>
               <red>[name]</red>
           enter-name: '<green>Namen eingeben:</green>'
+          mode:
+            name: '<white>Klick auf einen Spieler</white>'
+            invite: '<green>Lädt ihn in dein Team ein</green>'
+            coop: '<green>Macht ihn zum Koop-Spieler</green>'
+            trust: '<green>Vertraut ihm</green>'
+            change: '<gray>Klicken zum Ändern</gray>'
           tips:
             LEFT:
               name: '<aqua>Linksklick</aqua>'
@@ -1030,6 +1070,8 @@ commands:
           name-rejected-your-invite: '<red>[name] hat deine Insel-Einladung abgelehnt!</red>'
         cancel:
           description: Die ausstehende Einladung zu deiner Insel zurücknehmen
+          success: '<green>Einladung an </green><aqua>[name]</aqua><green> zurückgezogen.</green>'
+          no-invite: '<red>[name] hat keine ausstehende Einladung zu deiner Insel.</red>'
       leave:
         cannot-leave: >-
           <red>Besitzer können nicht gehen! Werde zuerst Mitglied, oder kicke alle</red>
@@ -1140,6 +1182,15 @@ protection:
       name: Allay & Copper Golem Interaktion
       description: Geben und Nehmen von Gegenständen an/von einem Allay oder Copper Golem
       hint: Allay & Copper Golem Interaktion deaktiviert
+    ALLOW_MOBS:
+      description: |-
+        <green>Entitäten, die immer</green>
+        <green>spawnen, auch wenn das</green>
+        <green>Spawnen von Tieren oder</green>
+        <green>Monstern aus ist.</green>
+      name: '<yellow>Immer erlaubte Entitätstypen</yellow>'
+      always: '<green>Spawnt immer</green>'
+      flags: '<gray>Folgt den Spawn-Flags</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Natürliches Spawnen von Tieren umschalten
       name: Natürliches Tier-Spawnen
@@ -1359,6 +1410,9 @@ protection:
       description: Umschalten der Nutzung
       name: Werkbänke
       hint: Zugriff auf Werkbank deaktiviert
+    CREEPER_BLOCK_DAMAGE:
+      description: Umschalten, ob Creeper auf dieser Insel Blöcke zerstören
+      name: Creeper-Blockschaden
     CREEPER_DAMAGE:
       description: Umschalten von Creeper-Schäden
       name: Creeperschaden
@@ -1615,6 +1669,14 @@ protection:
       name: Namensschilder
       description: Umschalten der Nutzung
       hint: Namensschild-Interaktion deaktiviert
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP außerhalb von Inseln
+      description: |-
+        <red>PVP dort aktivieren/deaktivieren,</red>
+        <red>wo es keine Insel gibt.</red>
+
+        <green>Auf einer Insel gilt immer deren</green>
+        <green>eigene PVP-Einstellung.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Natürliche Spawns außerhalb des Schutzbereiches
       description: |-
@@ -1994,14 +2056,22 @@ protection:
       description-layout: |-
         [description]
 
+        <yellow>Linksklick </yellow><gray>zum Abwärtsschalten.</gray>
+        <yellow>Rechtsklick </yellow><gray>zum Aufwärtsschalten.</gray>
+
         <gray>Erlaubt für:</gray>
       allowed-rank: '<dark_aqua>- </dark_aqua><green>[rank]</green>'
       blocked-rank: '<dark_aqua>- </dark_aqua><red>[rank]</red>'
       minimal-rank: '<dark_aqua>- </dark_aqua><dark_green>[rank]</dark_green>'
-      menu-layout: '[description]'
+      menu-layout: |-
+        [description]
+
+        <yellow>Klicke </yellow><gray>zum Öffnen.</gray>
       setting-cooldown: '<red>Einstellung ist auf Abklingzeit</red>'
       setting-layout: |-
         [description]
+
+        <yellow>Klicke </yellow><gray>zum Umschalten.</gray>
 
         <gray>Aktuelle Einstellung: [setting]</gray>
       setting-active: '<green>Aktiviert</green>'
@@ -2171,6 +2241,8 @@ panel:
         <green>BentoBox in der Konfiguration erlauben, sich mit GitHub</green>
         <green>zu verbinden oder es später erneut versuchen.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<green>Ihr [prefix_island] Homes</green>'
     buttons:
@@ -2241,13 +2313,45 @@ panels:
     next:
       name: '<white><bold>Nächste Seite</bold></white>'
       description: '<gray>Zur Seite [number] wechseln</gray>'
+  picker:
+    back:
+      name: '<white><bold>Zurück</bold></white>'
+      description: '<gray>Ohne Auswahl zurückgehen.</gray>'
+    inventory:
+      name: '<white><bold>Oder nutze dein Inventar</bold></white>'
+      description: '<gray>Klicke auf einen Gegenstand in deinem Inventar, um ihn auszuwählen.</gray>'
+    search:
+      name: '<white><bold>Suchen</bold></white>'
+      description: '<gray>Nur Namen anzeigen, die einen Text enthalten.</gray>'
+      clear-name: '<white><bold>Suche löschen</bold></white>'
+      clear-description: '<gray>Wieder alles anzeigen.</gray>'
+      title: '<white>Suchen</white>'
+      field: 'Name enthält'
+      button: '<green>Suchen</green>'
   tips:
     click-to-next: '<yellow>Klicken</yellow><gray>, um weiterzugehen.</gray>'
     click-to-previous: '<yellow>Klicken</yellow><gray>, um zum zurückgehen.</gray>'
+    right-click-to-preview: '<yellow>Rechtsklick </yellow><gray>für eine Vorschau.</gray>'
     click-to-choose: '<yellow>Klicken</yellow><gray>zum Auswählen.</gray>'
     click-to-toggle: '<yellow>Klicken</yellow><gray>zum Umschalten.</gray>'
     left-click-to-cycle-down: '<yellow>Linksklicken </yellow><gray>, um nach unten zu blättern.</gray>'
     right-click-to-cycle-up: '<yellow>Rechtsklicken </yellow><gray>, um nach oben zu blättern.</gray>'
+prompts:
+  buttons:
+    submit: '<green>Absenden</green>'
+  chat:
+    instructions: '<gray>Gib deine Antwort im Chat ein oder tippe </gray><aqua>[cancel]</aqua><gray> zum Abbrechen.</gray>'
+    lines-instructions: '<gray>Gib im Chat jeweils eine Zeile ein. Tippe </gray><aqua>[done]</aqua><gray> zum Beenden oder </gray><aqua>[cancel]</aqua><gray> zum Abbrechen.</gray>'
+    confirm-instructions: '<gray>Tippe </gray><aqua>[confirm]</aqua><gray> im Chat, um zu bestätigen. Alles andere bricht ab.</gray>'
+    cancel-word: 'abbrechen'
+    done-word: 'fertig'
+    confirm-word: 'bestätigen'
+    timed-out: '<red>Keine Antwort - Anfrage abgebrochen.</red>'
+  errors:
+    empty: '<red>Gib zuerst etwas ein.</red>'
+    too-long: '<red>Das ist zu lang. Erlaubt sind höchstens [number] Zeichen.</red>'
+    not-a-number: '<red>Das ist keine gültige Zahl.</red>'
+    out-of-range: '<red>Gib eine Zahl von [min] bis [max] ein.</red>'
 successfully-loaded: >-
   <gold>  ____             _        ____</gold>
 

@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
@@ -74,7 +75,7 @@ public class Island implements DataObject, MetaDataAble {
      * This is used by the settings panel to batch all flag changes into a single
      * save when the panel is closed.
      */
-    private transient int deferSaveCount = 0;
+    private int deferSaveCount = 0;
 
     /** True if this island is deleted and pending deletion from the database
      * @deprecated
@@ -91,7 +92,7 @@ public class Island implements DataObject, MetaDataAble {
     @NonNull
     private String uniqueId = UUID.randomUUID().toString();
 
-    //// Island ////
+    // ---- Island ----
     // The center of the island space
     @Expose
     private Location center;
@@ -147,7 +148,8 @@ public class Island implements DataObject, MetaDataAble {
     @Expose
     private long updatedDate;
 
-    //// Team ////
+    // ---- Team ----
+
     /**
      * Owner of the island. There can only be one per island. If it is {@code null},
      * then the island is considered as unowned.
@@ -175,17 +177,17 @@ public class Island implements DataObject, MetaDataAble {
     @Expose
     private Map<Integer, Integer> maxMembers;
 
-    //// State ////
+    // ---- State ----
     @Expose
     private boolean spawn = false;
     @Expose
     private boolean purgeProtected = false;
 
-    //// Protection flags ////
+    // ---- Protection flags ----
     @Expose
     private Map<String, Integer> flags = new HashMap<>();
 
-    //// Island History ////
+    // ---- Island History ----
 
     @Adapter(LogEntryListAdapter.class)
     @Expose
@@ -291,7 +293,7 @@ public class Island implements DataObject, MetaDataAble {
         this.maxHomes = island.getMaxHomes();
         this.maxMembers = new HashMap<>(island.getMaxMembers());
         this.members.putAll(island.getMembers());
-        this.metaData = island.getMetaData().<Map<String, MetaDataValue>>map(HashMap::new).orElse(null);
+        this.metaData = island.getMetaData().map(MetaDataAble::toConcurrentMap).orElse(null);
         this.name = island.getName();
         this.owner = island.getOwner();
         this.protectionRange = island.getProtectionRange();
@@ -1745,13 +1747,16 @@ public class Island implements DataObject, MetaDataAble {
     }
 
     /**
+     * Returns the island's metadata map, wrapping it in a thread-safe map on first access.
+     * <p>
+     * See {@link Players#getMetaData()} for why the backing map must tolerate concurrent access.
      * @return the metaData
      * @since 1.15.5
      */
     @Override
     public Optional<Map<String, MetaDataValue>> getMetaData() {
-        if (metaData == null) {
-            metaData = new HashMap<>();
+        if (!(metaData instanceof ConcurrentMap)) {
+            metaData = MetaDataAble.toConcurrentMap(metaData);
         }
         return Optional.of(metaData);
     }
@@ -1762,7 +1767,7 @@ public class Island implements DataObject, MetaDataAble {
      */
     @Override
     public void setMetaData(Map<String, MetaDataValue> metaData) {
-        this.metaData = metaData;
+        this.metaData = metaData == null ? null : MetaDataAble.toConcurrentMap(metaData);
         setChanged();
     }
 

@@ -11,7 +11,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -129,6 +128,7 @@ class IslandResetCommandTest extends CommonTestSetup {
 
         // Bundles manager
         when(plugin.getBlueprintsManager()).thenReturn(bpm);
+        when(bpm.checkAvailable(any(), any(), any(), any())).thenReturn(true);
         when(bpm.validate(any(), any())).thenReturn("custom");
 
         // Give the user some resets
@@ -225,13 +225,13 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 
         // Reset command, no confirmation required
         assertTrue(irc.execute(user, irc.getLabel(), Collections.emptyList()));
-        // TODO Verify that panel was shown
         // Verify event (13 * 2)
         verify(pim, times(14)).callEvent(any(IslandBaseEvent.class));
         // Verify messaging
@@ -264,7 +264,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
         // Test with unlimited resets
@@ -297,7 +298,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
         // Test with unlimited resets
@@ -331,7 +333,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 
@@ -356,11 +359,12 @@ class IslandResetCommandTest extends CommonTestSetup {
      * Test method for {@link IslandResetCommand#execute(User, String, java.util.List)}
      */
     @Test
-    void testConfirmationDialogFallsBackWhenUnavailable() throws Exception {
+    void testConfirmationDialogFallsBackWhenUnavailable() {
         when(im.hasIsland(any(), eq(uuid))).thenReturn(true);
         when(im.inTeam(any(), eq(uuid))).thenReturn(false);
         when(pm.getResetsLeft(world, uuid)).thenReturn(1);
-        when(im.getIsland(any(), eq(uuid))).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(im.getIsland(any(), eq(uuid))).thenReturn(islandMock);
 
         // Require confirmation, and prefer a dialog for an online player
         when(s.isResetConfirmation()).thenReturn(true);
@@ -427,7 +431,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 
@@ -441,6 +446,23 @@ class IslandResetCommandTest extends CommonTestSetup {
         // Verify event (13 * 2)
         verify(pim, times(14)).callEvent(any(IslandBaseEvent.class));
 
+    }
+
+    /**
+     * If the game mode does not allow the bundle, nothing must happen to the old island.
+     */
+    @Test
+    void testResetRefusedByGameModeLeavesIslandAlone() {
+        when(bpm.validate(any(), any())).thenReturn("custom");
+        when(bpm.checkPerm(any(), any(), any())).thenReturn(true);
+        when(bpm.checkAvailable(any(), any(), any(), any())).thenReturn(false);
+        assertFalse(irc.execute(user, irc.getLabel(), Collections.singletonList("custom")));
+        // The old island is offered to the game mode so it can decide
+        verify(bpm).checkAvailable(any(), eq(user), eq("custom"), eq(island));
+        // Nobody was kicked, no reset was used up and no island was started
+        verify(user, never()).sendMessage("commands.island.create.creating-island");
+        verify(pm, never()).addReset(any(), any());
+        verify(pim, never()).callEvent(any(IslandBaseEvent.class));
     }
 
     /**
@@ -507,7 +529,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 
@@ -545,7 +568,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 
@@ -586,7 +610,8 @@ class IslandResetCommandTest extends CommonTestSetup {
         when(builder.reason(any())).thenReturn(builder);
         when(builder.name(any())).thenReturn(builder);
         when(builder.addon(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
         MockedStatic<NewIsland> mockedNewIsland = Mockito.mockStatic(NewIsland.class);
         mockedNewIsland.when(NewIsland::builder).thenReturn(builder);
 

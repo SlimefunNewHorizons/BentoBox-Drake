@@ -132,7 +132,8 @@ class IslandCreateCommandTest extends CommonTestSetup {
         when(builder.name(Mockito.anyString())).thenReturn(builder);
         when(builder.addon(addon)).thenReturn(builder);
         when(builder.reason(any())).thenReturn(builder);
-        when(builder.build()).thenReturn(mock(Island.class));
+        Island islandMock = mock(Island.class);
+        when(builder.build()).thenReturn(islandMock);
 
         // Bundles manager
 
@@ -140,6 +141,7 @@ class IslandCreateCommandTest extends CommonTestSetup {
         Map<String, BlueprintBundle> map = new HashMap<>();
         when(bpm.getBlueprintBundles(addon)).thenReturn(map);
         when(plugin.getBlueprintsManager()).thenReturn(bpm);
+        when(bpm.checkAvailable(any(), any(), any(), any())).thenReturn(true);
 
         // IslandCreationPanel
         Mockito.mockStatic(IslandCreationPanel.class);
@@ -436,6 +438,35 @@ class IslandCreateCommandTest extends CommonTestSetup {
         verify(user).sendMessage("commands.island.create.creating-island");
         // No vault interaction
         verify(plugin, never()).getVault();
+    }
+
+    /**
+     * With no "default" bundle and a single bundle of the admin's own, that bundle
+     * is used when the player does not choose one (#1917).
+     */
+    @Test
+    void testNoArgsUsesOnlyBundleWhenNoDefault() {
+        Map<String, BlueprintBundle> map = new HashMap<>();
+        map.put("custom", new BlueprintBundle());
+        when(bpm.getBlueprintBundles(any())).thenReturn(map);
+        when(bpm.checkPerm(any(), any(), eq("custom"))).thenReturn(true);
+
+        assertTrue(cc.execute(user, "", Collections.emptyList()));
+        verify(builder).name("custom");
+    }
+
+    /**
+     * The stand-in bundle keeps its own permission requirement.
+     */
+    @Test
+    void testNoArgsOnlyBundleStillNeedsPermission() {
+        Map<String, BlueprintBundle> map = new HashMap<>();
+        map.put("custom", new BlueprintBundle());
+        when(bpm.getBlueprintBundles(any())).thenReturn(map);
+        when(bpm.checkPerm(any(), any(), eq("custom"))).thenReturn(false);
+
+        assertFalse(cc.execute(user, "", Collections.emptyList()));
+        verify(builder, never()).name(any());
     }
 
     /**

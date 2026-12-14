@@ -1,6 +1,7 @@
 package world.bentobox.bentobox.managers;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +27,8 @@ import world.bentobox.bentobox.api.addons.GameModeAddon;
 import world.bentobox.bentobox.api.configuration.WorldSettings;
 import world.bentobox.bentobox.api.flags.Flag;
 import world.bentobox.bentobox.api.hooks.Hook;
+import world.bentobox.bentobox.database.Database;
+import world.bentobox.bentobox.database.objects.CoreWorldSettings;
 import world.bentobox.bentobox.hooks.WorldManagementHook;
 import world.bentobox.bentobox.lists.Flags;
 
@@ -41,6 +44,17 @@ public class IslandWorldManager {
      * Map associating Worlds (Overworld, Nether and End) with the GameModeAddon that creates them.
      */
     private final Map<@NonNull World, @NonNull GameModeAddon> gameModes;
+
+    /**
+     * World settings that BentoBox stores itself, cached per game mode name.
+     * @see #getCoreWorldSettings(World)
+     */
+    private final Map<String, CoreWorldSettings> coreWorldSettings = new HashMap<>();
+
+    /**
+     * Lazily created so that construction does not depend on the database being ready
+     */
+    private Database<CoreWorldSettings> coreWorldSettingsDb;
 
     /**
      * Manages worlds registered with BentoBox
@@ -209,12 +223,14 @@ public class IslandWorldManager {
             }
             world.setDifficulty(diff);
 
-            // Handle nether and end difficulty levels
-            if (settings.isNetherGenerate()) {
-                this.getNetherWorld(world).setDifficulty(diff);
+            // Handle nether and end difficulty levels. A game mode may enable them without providing the world.
+            World netherWorld = this.getNetherWorld(world);
+            if (settings.isNetherGenerate() && netherWorld != null) {
+                netherWorld.setDifficulty(diff);
             }
-            if (settings.isEndGenerate()) {
-                this.getEndWorld(world).setDifficulty(diff);
+            World endWorld = this.getEndWorld(world);
+            if (settings.isEndGenerate() && endWorld != null) {
+                endWorld.setDifficulty(diff);
             }
             plugin.log("Added world " + friendlyName + " (" + world.getDifficulty() + ")");
         });
@@ -263,8 +279,8 @@ public class IslandWorldManager {
      */
     public int getIslandHeight(@NonNull World world) {
         if (gameModes.containsKey(world) && world.getMaxHeight() > 0) {
-            return Math.min(world.getMaxHeight() - 1,
-                    Math.max(world.getMinHeight(), gameModes.get(world).getWorldSettings().getIslandHeight()));
+            return Math.clamp(gameModes.get(world).getWorldSettings().getIslandHeight(), world.getMinHeight(),
+                    world.getMaxHeight() - 1);
         }
         return 0;
     }
@@ -780,6 +796,19 @@ public class IslandWorldManager {
     }
 
     /**
+     * Returns the flags that are hidden by default but that an admin has chosen to
+     * show in this world. Edit the returned list and then call
+     * {@link #saveCoreWorldSettings(World)}.
+     * @param world - world
+     * @return mutable list of flag IDs, or an empty immutable list if the world is not a game world
+     * @since 3.24.0
+     * @see world.bentobox.bentobox.api.flags.Flag#isHidden(World)
+     */
+    public List<String> getShownFlags(@NonNull World world) {
+        return getCoreWorldSettings(world).map(CoreWorldSettings::getShownFlags).orElse(Collections.emptyList());
+    }
+
+    /**
      * Return island setting defaults for world
      *
      * @param world - world
@@ -855,6 +884,71 @@ public class IslandWorldManager {
     public List<String> getMobLimitSettings(@NonNull World world) {
         return gameModes.containsKey(world) ? gameModes.get(world).getWorldSettings().getMobLimitSettings()
                 : Collections.emptyList();
+    }
+
+    /**
+     * Get the mob types that may always spawn in this world, regardless of the animal and
+     * monster spawning flags. Stored by BentoBox, not by the game mode; seeded from
+     * {@link GameModeAddon#getDefaultAllowedMobs()}. Edit the returned list and then call
+     * {@link #saveCoreWorldSettings(World)}.
+     * @param world - world
+     * @return mutable list of always-allowed mob type names, or an immutable empty list if not a game world
+     * @since 3.23.6
+     */
+    public List<String> getMobAllowSettings(@NonNull World world) {
+        return getCoreWorldSettings(world).map(CoreWorldSettings::getAllowedMobs).orElse(Collections.emptyList());
+    }
+
+    /**
+     * Get the BentoBox-stored world settings for the game mode of this world, loading them from
+     * the database or seeding them from the game mode's defaults on first use.
+     * @param world - world
+     * @return the settings, or empty if the world is not a game world
+     * @since 3.23.6
+     */
+    public Optional<CoreWorldSettings> getCoreWorldSettings(@NonNull World world) {
+        if (!gameModes.containsKey(world)) {
+            return Optional.empty();
+        }
+        GameModeAddon gm = gameModes.get(world);
+        String name = gm.getDescription().getName();
+        return Optional.of(coreWorldSettings.computeIfAbsent(name, k -> loadOrSeed(gm, k)));
+    }
+
+    private CoreWorldSettings loadOrSeed(GameModeAddon gm, String name) {
+        // Check first: loading a missing record logs an error in the flat-file handlers
+        CoreWorldSettings s = getCoreWorldSettingsDb().objectExists(name) ? getCoreWorldSettingsDb().loadObject(name)
+                : null;
+        if (s == null) {
+            s = new CoreWorldSettings(name);
+            s.setAllowedMobs(new ArrayList<>(gm.getDefaultAllowedMobs()));
+            getCoreWorldSettingsDb().saveObjectAsync(s);
+        }
+        return s;
+    }
+
+    /**
+     * Save the BentoBox-stored world settings for the game mode of this world
+     * @param world - world
+     * @since 3.23.6
+     */
+    public void saveCoreWorldSettings(@NonNull World world) {
+        getCoreWorldSettings(world).ifPresent(s -> getCoreWorldSettingsDb().saveObjectAsync(s));
+    }
+
+    private Database<CoreWorldSettings> getCoreWorldSettingsDb() {
+        if (coreWorldSettingsDb == null) {
+            coreWorldSettingsDb = new Database<>(plugin, CoreWorldSettings.class);
+        }
+        return coreWorldSettingsDb;
+    }
+
+    /**
+     * Inject the database used for BentoBox-stored world settings. For tests.
+     * @param db - database
+     */
+    void setCoreWorldSettingsDb(Database<CoreWorldSettings> db) {
+        this.coreWorldSettingsDb = db;
     }
 
     /**

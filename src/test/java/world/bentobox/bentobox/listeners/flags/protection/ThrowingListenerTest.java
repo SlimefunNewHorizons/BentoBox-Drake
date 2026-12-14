@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 import java.util.UUID;
 
+import org.bukkit.entity.ThrownExpBottle;
 import org.bukkit.entity.ThrownPotion;
 import org.bukkit.entity.Witch;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import world.bentobox.bentobox.CommonTestSetup;
+import world.bentobox.bentobox.api.flags.Flag;
+import world.bentobox.bentobox.lists.Flags;
 
 /**
  * @author tastybento
@@ -52,7 +57,7 @@ class ThrowingListenerTest extends CommonTestSetup {
         ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
         tl.onPlayerThrowPotion(e);
         assertFalse(e.isCancelled());
-        Mockito.verify(notifier, Mockito.never()).notify(Mockito.any(), Mockito.anyString());
+        verify(notifier, never()).notify(Mockito.any(), Mockito.anyString());
     }
 
     /**
@@ -67,7 +72,7 @@ class ThrowingListenerTest extends CommonTestSetup {
         ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
         tl.onPlayerThrowPotion(e);
         assertTrue(e.isCancelled());
-        Mockito.verify(notifier).notify(Mockito.any(), Mockito.eq("protection.protected"));
+        verify(notifier).notify(Mockito.any(), Mockito.eq("protection.protected"));
     }
 
     /**
@@ -86,7 +91,7 @@ class ThrowingListenerTest extends CommonTestSetup {
         ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
         tl.onPlayerThrowPotion(e);
         assertFalse(e.isCancelled());
-        Mockito.verify(notifier, Mockito.never()).notify(Mockito.any(), Mockito.anyString());
+        verify(notifier, never()).notify(Mockito.any(), Mockito.anyString());
     }
 
     /**
@@ -106,7 +111,37 @@ class ThrowingListenerTest extends CommonTestSetup {
         ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
         tl.onPlayerThrowPotion(e);
         assertFalse(e.isCancelled());
-        Mockito.verify(notifier, Mockito.never()).notify(Mockito.any(), Mockito.anyString());
+        verify(notifier, never()).notify(Mockito.any(), Mockito.anyString());
+    }
+
+    /**
+     * Exp bottles must be checked against {@link Flags#EXPERIENCE_BOTTLE_THROWING}.
+     */
+    @Test
+    void testOnPlayerThrowExpBottleNotAllowed() {
+        // Resolve the flag first: Flags' static initializer must not run inside a matcher
+        Flag flag = Flags.EXPERIENCE_BOTTLE_THROWING;
+        when(island.isAllowed(Mockito.any(), Mockito.eq(flag))).thenReturn(false);
+        ThrownExpBottle entity = mock(ThrownExpBottle.class);
+        when(entity.getLocation()).thenReturn(location);
+        when(entity.getShooter()).thenReturn(mockPlayer);
+        ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
+        tl.onPlayerThrowPotion(e);
+        assertTrue(e.isCancelled());
+        verify(notifier).notify(Mockito.any(), Mockito.eq("protection.protected"));
+    }
+
+    /**
+     * Exp bottles are allowed when {@link Flags#EXPERIENCE_BOTTLE_THROWING} allows them.
+     */
+    @Test
+    void testOnPlayerThrowExpBottleAllowed() {
+        ThrownExpBottle entity = mock(ThrownExpBottle.class);
+        when(entity.getLocation()).thenReturn(location);
+        when(entity.getShooter()).thenReturn(mockPlayer);
+        ProjectileLaunchEvent e = new ProjectileLaunchEvent(entity);
+        tl.onPlayerThrowPotion(e);
+        assertFalse(e.isCancelled());
     }
 
 }

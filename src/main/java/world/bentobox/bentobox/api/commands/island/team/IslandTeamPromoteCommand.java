@@ -166,7 +166,7 @@ public class IslandTeamPromoteCommand extends CompositeCommand {
                 user.sendMessage("commands.island.team.promote.success", TextVariables.NAME, target.getName(), TextVariables.RANK, rankName, TextVariables.DISPLAY_NAME, target.getDisplayName());
                 IslandEvent.builder()
                 .island(island)
-                .involvedPlayer(user.getUniqueId())
+                .involvedPlayer(target.getUniqueId())
                 .admin(false)
                 .reason(IslandEvent.Reason.RANK_CHANGE)
                 .rankChange(currentRank, nextRank)
@@ -186,7 +186,7 @@ public class IslandTeamPromoteCommand extends CompositeCommand {
                 user.sendMessage("commands.island.team.demote.success", TextVariables.NAME, target.getName(), TextVariables.RANK, rankName, TextVariables.DISPLAY_NAME, target.getDisplayName());
                 IslandEvent.builder()
                 .island(island)
-                .involvedPlayer(user.getUniqueId())
+                .involvedPlayer(target.getUniqueId())
                 .admin(false)
                 .reason(IslandEvent.Reason.RANK_CHANGE)
                 .rankChange(currentRank, prevRank)
@@ -211,7 +211,7 @@ public class IslandTeamPromoteCommand extends CompositeCommand {
                     .map(Bukkit::getOfflinePlayer)
                     .map(OfflinePlayer::getName).toList();
 
-            String lastArg = !args.isEmpty() ? args.getLast() : "";
+            String lastArg = args.isEmpty() ? "" : args.getLast();
             return Optional.of(Util.tabLimit(options, lastArg));
         } else {
             return Optional.empty();

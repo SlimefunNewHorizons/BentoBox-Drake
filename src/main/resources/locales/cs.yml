@@ -20,6 +20,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Kliknutím spustíte [command]]'
   success: '<green>Povedlo se!</green>'
   invalid: Neplatné
+  misplaced-addon:
+    moved: '<red>[name] je doplněk BentoBoxu a byl ve složce plugins. Byl přesunut do plugins/BentoBox/addons. Restartuj server, aby se načetl.</red>'
+    move-failed: '<red>[name] je doplněk BentoBoxu a musí být v plugins/BentoBox/addons, ne ve složce plugins. Přesuň ho tam a restartuj server.</red>'
+    duplicate: '<red>[name] je ve složce plugins i v plugins/BentoBox/addons. Smaž ten ve složce plugins a restartuj server.</red>'
   beta: '<light_purple><bold>Tento příkaz je v beta verzi. Ujisti se, že máš zálohy!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Příkaz zrušen.</red>'
@@ -383,13 +387,14 @@ commands:
       description: získat hodnost hráče na jejich ostrově nebo na ostrově vlastníka
       rank-is: '<green>Hodnost je </green><aqua>[rank] </aqua><green>na ostrově </green><aqua>[name]</aqua><green>.</green>'
     setrank:
-      parameters: <player> <rank> [island owner]
-      description: nastavit hodnot hráče na jejich ostrově nebo na ostrově vlastníka
-      unknown-rank: '<red>Neznámá hodnost!</red>'
+      parameters: <hráč> <hodnost> [vlastník [prefix_island]u | x,y,z]
+      description: 'povýší nebo degraduje hráče na hodnost na jeho týmovém [prefix_island]u, nebo na [prefix_island]u určeném jménem vlastníka či středem x,y,z'
+      unknown-rank: '<red>Neznámá hodnost [rank]. Vyberte jednu z: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Hodnost musí být vyšší, než visitor.</red>'
-      rank-set: >-
-        <green>Hodnost nastavena z </green><aqua>[from] </aqua><green>na </green><aqua>[to] </aqua><green>na ostrově </green><aqua>[name]</aqua><green></green>
-        .
+      cannot-set-owner: '<red>Hodnost vlastníka nelze nastavit ani změnit. Použijte </red><yellow>setowner</yellow><red> k převodu vlastnictví.</red>'
+      already-rank: '<red>[name] už má hodnost [rank] na tomto [prefix_island]u.</red>'
+      rank-set: '<green>Hodnost nastavena z </green><aqua>[from] </aqua><green>na </green><aqua>[to] </aqua><green>na ostrově </green><aqua>[name]</aqua><green></green> .'
+      admin-changed-rank: '<gold>Admin nastavil tvou hodnost na [prefix_island]u hráče </gold><aqua>[name]</aqua><gold> na </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: '[x y z souřadnice]'
       description: >-
@@ -501,6 +506,13 @@ commands:
         no-trash-instructions: Výchozí balíček nelze vyhodit do koše
         permission: Oprávnění
         no-permission: Bez povolení
+        preview: 'Náhled pro hráče'
+        preview-allowed: |-
+          <green>Hráči si mohou tento balík prohlédnout</green>
+          <gray>Kliknutím jej skryjete</gray>
+        preview-hidden: |-
+          <red>Hráči si tento balík nemohou prohlédnout</red>
+          <gray>Kliknutím jej povolíte</gray>
         perm-required: Vyžadováno
         no-perm-required: Perm pro výchozí balíček nelze nastavit
         perm-not-required: Nevyžadováno
@@ -514,6 +526,7 @@ commands:
         new-bundle: Nový balík
         new-bundle-instructions: Klikni pro vytvoření nového balíku
         name:
+          title: 'Zadejte název'
           quit: přestat
           prompt: Napiš jméno, nebo 'quit' ke zrušení
           too-long: '<red>Příliš dlouhé</red>'
@@ -524,6 +537,7 @@ commands:
           success: Povedlo se!
           conversation-prefix: '>'
         description:
+          title: 'Popis: [name]'
           quit: přestat
           instructions: |
             Napiš víceřádkový popis pro [name]
@@ -553,6 +567,11 @@ commands:
         edit-commands: Klikněte pro úpravu příkazů
         no-commands: Žádné příkazy nastaveny
         commands:
+          title: 'Příkazy: [name]'
+          help: |
+            <white>Příkazy spuštěné při vložení tohoto balíku, jeden na řádek.</white>
+            <white>Podporuje zástupné symboly <green>[player]</green> a <green>[owner]</green>.</white>
+            <white>Předponou <green>[SUDO]</green> se příkaz spustí jako hráč.</white>
           quit: konec
           clear: vymazat
           instructions: |
@@ -718,6 +737,12 @@ commands:
       unable-create-island: >-
         <red>Tvůj ostrov se nepovedlo vygenerovat, prosím, kontaktuj</red>
         administrátora.
+      preview:
+        showing: '<green>Toto je </green><white>[name]</white><green>. Proleťte se kolem. Za [number] sekund budete vráceni zpět.</green>'
+        choose: '<green><bold>[Vybrat tento]</bold></green>'
+        back: '<yellow><bold>[Zpět na seznam]</bold></yellow>'
+        ended: '<gray>Náhled skončil.</gray>'
+        nothing: '<red>Není co zobrazit.</red>'
       creating-island: '<green>Hledám místo pro tvůj ostrov...</green>'
       you-cannot-make: '<red>Nemůžete vytvořit žádné další ostrovy!</red>'
       max-uses: '<red>Už nemůžete udělat další typ [prefix_island]!</red>'
@@ -725,6 +750,7 @@ commands:
         <red>Členové týmu nemohou vyrobit ostrovy ve stejném světě jako jejich tým</red>
         [prefix_island].
       pasting:
+        progress: '<green>Stavba: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Odhadovaný čas: </green><aqua>[number] </aqua><green>sekund.</green>'
         blocks: '<green>Stavím blok po bloku: </green><aqua>celkem [number] </aqua><green>bloků...</green>'
         entities: '<green>Plním entitami: </green><aqua>celkem [number] </aqua><green>entit...</green>'
@@ -824,6 +850,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Klikni</aqua> <green>pro akce</green>'
+          kick: '<red>Vyhodit hráče</red>'
+          setowner: '<gold>Nastavit jako vlastníka</gold>'
+          leave: '<red>Opustit tým</red>'
+          accept: '<green>Přijmout</green>'
+          reject: '<red>Odmítnout</red>'
+          back: '<white>Zpět</white>'
         tips:
           LEFT:
             name: '<aqua>Levý klik</aqua>'
@@ -920,6 +954,12 @@ commands:
               <aqua>Hledání</aqua>
               <red>[name]</red>
           enter-name: '<green>Zadejte název:</green>'
+          mode:
+            name: '<white>Kliknutí na hráče</white>'
+            invite: '<green>Pozve ho do týmu</green>'
+            coop: '<green>Nastaví ho jako kooperujícího</green>'
+            trust: '<green>Nastaví ho jako důvěryhodného</green>'
+            change: '<gray>Klikni pro změnu</gray>'
           tips:
             LEFT:
               name: '<aqua>Levý klik</aqua>'
@@ -966,6 +1006,8 @@ commands:
           name-rejected-your-invite: '<red>[name] odmítnul tvou pozvánku!</red>'
         cancel:
           description: zrušit čekající pozvánku na tvůj ostrov
+          success: '<green>Pozvánka pro hráče </green><aqua>[name]</aqua><green> byla stažena.</green>'
+          no-invite: '<red>[name] nemá žádnou čekající pozvánku na tvůj ostrov.</red>'
       leave:
         cannot-leave: >-
           <red>Vlastník nemůže odejít! Nejdříve se staň členem, nebo vykopni</red>
@@ -1073,6 +1115,15 @@ protection:
       name: Allay a Copper Golem interakce
       description: Povolit dávání a odebírání předmětů do/z Allay a Copper Golem
       hint: Interakce Allay a Copper Golem zakázána
+    ALLOW_MOBS:
+      description: |-
+        <green>Entity, které se objevují</green>
+        <green>vždy, i když je spawnování</green>
+        <green>zvířat nebo monster</green>
+        <green>vypnuté.</green>
+      name: '<yellow>Vždy povolené typy entit</yellow>'
+      always: '<green>Objevuje se vždy</green>'
+      flags: '<gray>Řídí se vlajkami spawnování</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Přepnout přirozené spawnování zvířat
       name: Přirozené spawnování zvířat
@@ -1292,6 +1343,9 @@ protection:
       description: Přepnout použití
       name: Pracovní stolky
       hint: Přístup k pracovním stolkům zakázán
+    CREEPER_BLOCK_DAMAGE:
+      description: Přepnout ničení bloků creeperem na tomto ostrově
+      name: Ničení bloků creeperem
     CREEPER_DAMAGE:
       description: Přepnout ničení creeperem
       name: Ničení creeperem
@@ -1548,6 +1602,14 @@ protection:
       name: Jmenovky
       description: Přepnout použití
       hint: Interakce s jmenovkami zakázána
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP mimo ostrovy
+      description: |-
+        <red>Povolit/zakázat PVP tam,</red>
+        <red>kde není žádný ostrov.</red>
+
+        <green>Na ostrově vždy platí jeho</green>
+        <green>vlastní nastavení PVP.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Přirozené spawnování tvorů mimo prostor ostrova
       description: |-
@@ -1916,14 +1978,22 @@ protection:
       description-layout: |
         [description]
 
+        <yellow>Levé kliknutí </yellow><gray>pro posun dolů.</gray>
+        <yellow>Pravé kliknutí </yellow><gray>pro posun nahoru.</gray>
+
         <gray>Povoleno pro:</gray>
       allowed-rank: '<dark_aqua>- </dark_aqua><green>[rank]</green>'
       blocked-rank: '<dark_aqua>- </dark_aqua><red>[rank]</red>'
       minimal-rank: '<dark_aqua>- </dark_aqua><dark_green>[rank]</dark_green>'
-      menu-layout: '[description]'
+      menu-layout: |
+        [description]
+
+        <yellow>Klikni </yellow><gray>pro otevření.</gray>
       setting-cooldown: '<red>Nastavení má cooldown</red>'
       setting-layout: |
         [description]
+
+        <yellow>Klikni </yellow><gray>pro přepnutí.</gray>
 
         <gray>Nynější nastavení: [setting]</gray>
       setting-active: '<green>Povoleno</green>'
@@ -2084,6 +2154,8 @@ panel:
         <green>Povol pluginu BentoBox v připojení na GitHub</green>
         <green>v konfiguraci nebo to zkus později.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<dark_green><bold>Vaše domy [prefix_island]</bold></dark_green>'
     buttons:
@@ -2154,13 +2226,45 @@ panels:
     next:
       name: '<white><bold>Další stránka</bold></white>'
       description: '<gray>Přepněte na stránku [number]</gray>'
+  picker:
+    back:
+      name: '<white><bold>Zpět</bold></white>'
+      description: '<gray>Vrátit se bez výběru.</gray>'
+    inventory:
+      name: '<white><bold>Nebo použijte svůj inventář</bold></white>'
+      description: '<gray>Klikněte na předmět ve svém inventáři a vyberte jej.</gray>'
+    search:
+      name: '<white><bold>Hledat</bold></white>'
+      description: '<gray>Zobrazit jen názvy obsahující daný text.</gray>'
+      clear-name: '<white><bold>Zrušit hledání</bold></white>'
+      clear-description: '<gray>Zobrazit znovu vše.</gray>'
+      title: '<white>Hledat</white>'
+      field: 'Název obsahuje'
+      button: '<green>Hledat</green>'
   tips:
     click-to-next: '<yellow>Klikněte pro další.</yellow>'
     click-to-previous: '<yellow>Klikněte pro předchozí.</yellow>'
+    right-click-to-preview: '<yellow>Pravé kliknutí </yellow><gray>pro náhled.</gray>'
     click-to-choose: '<yellow>Kliknutím vyberte.</yellow>'
     click-to-toggle: '<yellow>Kliknutím přepínáte.</yellow>'
     left-click-to-cycle-down: '<yellow>Levé kliknutí na cyklus dolů.</yellow>'
     right-click-to-cycle-up: '<yellow>Kliknutím pravým tlačítkem je cyklujte nahoru.</yellow>'
+prompts:
+  buttons:
+    submit: '<green>Odeslat</green>'
+  chat:
+    instructions: '<gray>Napište odpověď do chatu, nebo napište </gray><aqua>[cancel]</aqua><gray> pro zrušení.</gray>'
+    lines-instructions: '<gray>Pište do chatu jeden řádek po druhém. Napište </gray><aqua>[done]</aqua><gray> pro dokončení, nebo </gray><aqua>[cancel]</aqua><gray> pro zrušení.</gray>'
+    confirm-instructions: '<gray>Napište do chatu </gray><aqua>[confirm]</aqua><gray> pro potvrzení. Cokoli jiného akci zruší.</gray>'
+    cancel-word: 'zrušit'
+    done-word: 'hotovo'
+    confirm-word: 'potvrdit'
+    timed-out: '<red>Žádná odpověď - požadavek zrušen.</red>'
+  errors:
+    empty: '<red>Nejprve něco napište.</red>'
+    too-long: '<red>To je příliš dlouhé. Limit je [number] znaků.</red>'
+    not-a-number: '<red>To není platné číslo.</red>'
+    out-of-range: '<red>Zadejte číslo od [min] do [max].</red>'
 successfully-loaded: >
 
   <gold>  ____             _        ____</gold>

@@ -23,7 +23,6 @@ import world.bentobox.bentobox.api.events.player.PlayerResetInventoryEvent;
 import world.bentobox.bentobox.api.events.player.PlayerResetMoneyEvent;
 import world.bentobox.bentobox.api.events.player.PlayerTamedRemovalEvent;
 
-import java.beans.IntrospectionException;
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -54,6 +53,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import world.bentobox.bentobox.CommonTestSetup;
+import world.bentobox.bentobox.api.flags.Flag;
 import world.bentobox.bentobox.api.user.User;
 import world.bentobox.bentobox.database.AbstractDatabaseHandler;
 import world.bentobox.bentobox.database.Database;
@@ -558,7 +558,7 @@ class PlayersManagerTest extends CommonTestSetup {
      * it shadows the current one on a case sensitive file system.
      */
     @Test
-    void testSetPlayerNameRemovesDifferentlyCasedRecord() throws Exception {
+    void testSetPlayerNameRemovesDifferentlyCasedRecord() {
         when(user.getName()).thenReturn("TastyBento");
         pm.setPlayerName(user);
         verify(namesHandler).deleteID("tastybento");
@@ -570,7 +570,7 @@ class PlayersManagerTest extends CommonTestSetup {
      * Re-saving the same name must not delete the record that was just written.
      */
     @Test
-    void testSetPlayerNameKeepsUnchangedRecord() throws Exception {
+    void testSetPlayerNameKeepsUnchangedRecord() {
         pm.setPlayerName(user);
         verify(namesHandler, never()).deleteID("tastybento");
         assertEquals(uuid, pm.getUUID("tastybento"));
@@ -689,6 +689,17 @@ class PlayersManagerTest extends CommonTestSetup {
 
     /**
      * Test method for
+     * {@link world.bentobox.bentobox.managers.PlayersManager#setFlagsDisplayMode(java.util.UUID, world.bentobox.bentobox.api.flags.Flag.Mode)}.
+     */
+    @Test
+    void testFlagsDisplayMode() {
+        assertEquals(Flag.Mode.BASIC, pm.getFlagsDisplayMode(uuid));
+        pm.setFlagsDisplayMode(uuid, Flag.Mode.EXPERT);
+        assertEquals(Flag.Mode.EXPERT, pm.getFlagsDisplayMode(uuid));
+    }
+
+    /**
+     * Test method for
      * {@link world.bentobox.bentobox.managers.PlayersManager#setPlayerName(world.bentobox.bentobox.api.user.User)}.
      */
     @Test
@@ -771,8 +782,8 @@ class PlayersManagerTest extends CommonTestSetup {
      * cancel that event before returning.
      */
     private <T extends org.bukkit.event.Event> void cancelEventOfType(Class<T> type) {
-        doAnswer(inv -> {
-            Object event = inv.getArgument(0);
+        doAnswer(invocation -> {
+            Object event = invocation.getArgument(0);
             if (type.isInstance(event)) {
                 ((world.bentobox.bentobox.api.events.player.PlayerBaseEvent) event).setCancelled(true);
             }
