@@ -48,7 +48,9 @@ public class IslandCache {
     private final Map<@NonNull UUID, Set<String>> islandsByUUID;
 
     @NonNull
-    private final Map<@NonNull World, @NonNull IslandGrid> grids;
+    // No @NonNull on the value type: Map#get returns null for worlds that have no grid
+    // yet, and a non-null value annotation makes those null checks look impossible (java:S2583)
+    private final Map<World, IslandGrid> grids;
     private final @NonNull Database<Island> handler;
 
     public IslandCache(@NonNull Database<Island> handler) {
@@ -190,6 +192,25 @@ public class IslandCache {
         if (islandsById.containsKey(uniqueId)) {
             deleteIslandFromCache(getIslandById(uniqueId));
         }
+    }
+
+    /**
+     * Removes every player's link to this island from the per-UUID lookup index
+     * without evicting the island from {@code islandsById} or the island grid.
+     * <p>
+     * Used when an island is soft-deleted (see
+     * {@link world.bentobox.bentobox.managers.IslandsManager#deleteIsland}). The
+     * island becomes unowned, so it must no longer count towards any player's
+     * concurrent islands or show up in {@link #getIslands(World, UUID)}, yet it
+     * must stay known so its location remains reserved and the region-file purge
+     * can still find and reap it. This mirrors how the index is rebuilt on
+     * startup, where {@link #addIsland(Island)} only indexes owned islands.
+     *
+     * @param island the island to de-index
+     * @since 3.23.1
+     */
+    public void removeIslandFromUUIDIndex(@NonNull Island island) {
+        removeFromIslandsByUUID(island);
     }
 
     /**

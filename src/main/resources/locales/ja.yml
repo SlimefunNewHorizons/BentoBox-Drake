@@ -20,6 +20,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: クリックで [command] を実行]'
   success: '<green>成功！</green>'
   invalid: 無効
+  misplaced-addon:
+    moved: '<red>[name] は BentoBox のアドオンで、plugins フォルダーに置かれていました。plugins/BentoBox/addons に移動しました。読み込むにはサーバーを再起動してください。</red>'
+    move-failed: '<red>[name] は BentoBox のアドオンなので、plugins フォルダーではなく plugins/BentoBox/addons に置く必要があります。そこへ移動してサーバーを再起動してください。</red>'
+    duplicate: '<red>[name] が plugins フォルダーと plugins/BentoBox/addons の両方にあります。plugins フォルダーの方を削除してサーバーを再起動してください。</red>'
   beta: '<light_purple><bold>このコマンドはベータ版です。バックアップがあることを確認してください！</bold></light_purple>'
   errors:
     command-cancelled: '<red>Commandはキャンセルされました。</red>'
@@ -348,11 +352,14 @@ commands:
       description: プレイヤーの島でのランクを見る。
       rank-is: プレーヤーのランクは [rank]である。
     setrank:
-      parameters: ＜プレーヤー＞　＜ランク＞
-      description: プレイヤーのランクを設定する
-      unknown-rank: '<red>不明ランク!</red>'
+      parameters: <プレイヤー> <ランク> [[prefix_island]の所有者 | x,y,z]
+      description: 'プレイヤーをチームの[prefix_island]、または所有者名か中心座標 x,y,z で指定した[prefix_island]で、指定のランクに昇格または降格します'
+      unknown-rank: '<red>不明なランク [rank] です。次から選んでください: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>ランクは訪問者より高くなければなりません</red>'
+      cannot-set-owner: '<red>所有者のランクは設定・変更できません。所有権を移すには </red><yellow>setowner</yellow><red> を使用してください。</red>'
+      already-rank: '<red>[name] はこの[prefix_island]ですでに [rank] です。</red>'
       rank-set: '<dark_green>[from] から [to] に設定されたランク。</dark_green>'
+      admin-changed-rank: '<gold>管理者が </gold><aqua>[name]</aqua><gold> の[prefix_island]でのあなたのランクを </gold><aqua>[rank]</aqua><gold> に設定しました。</gold>'
     setprotectionlocation:
       parameters: '[x y z coords]'
       description: 現在地または[x y z]を島の保護地域の中心として設定します
@@ -454,6 +461,13 @@ commands:
         no-trash-instructions: デフォルトのバンドルを破棄できません
         permission: 許可
         no-permission: 無許可
+        preview: 'プレイヤープレビュー'
+        preview-allowed: |-
+          <green>プレイヤーはこのバンドルをプレビューできます</green>
+          <gray>クリックして非表示にします</gray>
+        preview-hidden: |-
+          <red>プレイヤーはこのバンドルをプレビューできません</red>
+          <gray>クリックして許可します</gray>
         perm-required: 必須
         no-perm-required: デフォルトのバンドルに権限を設定することはできません
         perm-not-required: 必須ではありません
@@ -467,6 +481,7 @@ commands:
         new-bundle: 新しいバンドル
         new-bundle-instructions: クリックして新しいバンドルを作成します
         name:
+          title: '名前を入力してください'
           quit: やめる
           prompt: 名前を入力するか、「quit」で終了します
           too-long: '<red>長すぎる</red>'
@@ -475,6 +490,7 @@ commands:
           success: 成功！
           conversation-prefix: '>'
         description:
+          title: '[name] の説明'
           quit: やめる
           instructions: |
             [name]に複数行の説明を入力してください
@@ -504,6 +520,11 @@ commands:
         edit-commands: クリックしてコマンドを編集
         no-commands: コマンドが設定されていません
         commands:
+          title: '[name] のコマンド'
+          help: |
+            <white>このバンドルが貼り付けられたときに実行するコマンドです。1行に1つ入力します。</white>
+            <white>プレースホルダー <green>[player]</green> と <green>[owner]</green> が使えます。</white>
+            <white>先頭に <green>[SUDO]</green> を付けるとプレイヤーとして実行します。</white>
           quit: 終了
           clear: クリア
           instructions: |
@@ -657,11 +678,18 @@ commands:
       too-many-islands: '<red>この世界には島が多すぎます。あなたの島を作成するのに十分なスペースがありません。</red>'
       cannot-create-island: '<red>時間内にスポットが見つかりませんでした。もう一度お試しください...</red>'
       unable-create-island: 島を生成することができませんでした, 管理者に連絡してください.
+      preview:
+        showing: '<green>これは</green><white>[name]</white><green>です。周りを飛んで見てください。[number]秒後に元の場所に戻ります。</green>'
+        choose: '<green><bold>[これを選ぶ]</bold></green>'
+        back: '<yellow><bold>[一覧に戻る]</bold></yellow>'
+        ended: '<gray>プレビューが終了しました。</gray>'
+        nothing: '<red>プレビューできるものがありません。</red>'
       creating-island: '<green>あなたの島の場所を見つけました。あなたのために準備しましょう。</green>'
       you-cannot-make: '<red>これ以上島を作ることはできません。</red>'
       max-uses: '<red>このタイプの[prefix_island]を作成することはできません！</red>'
       you-cannot-make-team: '<red>チームメンバーは、チーム[prefix_island]と同じ世界で島を作ることはできません。</red>'
       pasting:
+        progress: '<green>建設中: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>推定時間：</green><aqua>[number]s。</aqua>'
         blocks: '<green>ブロックごとに構築します。 合計</green><aqua>[number]</aqua><green>ブロック。</green>'
         entities: '<green>それを生き物で満たす。 合計</green><aqua>[number]</aqua><green>体のクリーチャー。</green>'
@@ -762,6 +790,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>クリック</aqua> <green>で操作を表示</green>'
+          kick: '<red>プレーヤーをキック</red>'
+          setowner: '<gold>所有者にする</gold>'
+          leave: '<red>チームを去る</red>'
+          accept: '<green>承諾</green>'
+          reject: '<red>拒否</red>'
+          back: '<white>戻る</white>'
         tips:
           LEFT:
             name: '<aqua>左クリック</aqua>'
@@ -854,6 +890,12 @@ commands:
               <aqua>検索</aqua>
               <red>[name]</red>
           enter-name: '<green>名前を入力してください：</green>'
+          mode:
+            name: '<white>プレーヤーをクリックすると</white>'
+            invite: '<green>チームに招待します</green>'
+            coop: '<green>コープにします</green>'
+            trust: '<green>信頼します</green>'
+            change: '<gray>クリックで切り替え</gray>'
           tips:
             LEFT:
               name: '<aqua>左クリック</aqua>'
@@ -896,6 +938,8 @@ commands:
           name-rejected-your-invite: '[name]はあなたの島の招待を拒否!'
         cancel:
           description: あなたの島に参加する保留中の招待をキャンセル
+          success: '<aqua>[name]</aqua><green>への招待を取り消しました。</green>'
+          no-invite: '<red>[name]にはあなたの島への保留中の招待がありません。</red>'
       leave:
         cannot-leave: チームリーダーは去ることができない!最初にメンバーになるか、すべてのメンバーを蹴る。
         description: 島を残す
@@ -997,6 +1041,15 @@ protection:
       name: アレ���・銅のゴーレムの相互作用
       description: アレイと銅のゴーレムとの間でアイテム��授受を許可する
       hint: アレ���・銅のゴーレムのインタラクションが無効になっていま���
+    ALLOW_MOBS:
+      description: |-
+        <green>動物やモンスターの</green>
+        <green>スポーンがオフでも</green>
+        <green>常にスポーンする</green>
+        <green>エンティティです。</green>
+      name: '<yellow>常に許可されるエンティティタイプ</yellow>'
+      always: '<green>常にスポーンします</green>'
+      flags: '<gray>スポーンフラグに従います</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: 自然な動物の産卵を切り替えます
       name: 動物の自然なスポーン
@@ -1208,6 +1261,9 @@ protection:
       description: トグル使用
       name: ワークベンチ
       hint: ワークベンチアクセスが無効です
+    CREEPER_BLOCK_DAMAGE:
+      description: この島でクリーパーがブロックを壊すかどうかを切り替える
+      name: クリーパーのブロック破壊
     CREEPER_DAMAGE:
       description: クリーパーダメージを切り替える
       name: クリーパーダメージ
@@ -1459,6 +1515,14 @@ protection:
       name: ネームタグ
       description: トグル使用
       hint: 名前タグの対話は無効です
+    PVP_OUTSIDE_ISLANDS:
+      name: 島の外でのPVP
+      description: |-
+        <red>島がない場所でのPVPを</red>
+        <red>有効/無効にします。</red>
+
+        <green>島の上では、常にその島の</green>
+        <green>PVP設定が適用されます。</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: 範囲外に産卵する自然生物
       description: |-
@@ -1821,14 +1885,22 @@ protection:
       description-layout: |
         [description]
 
+        <yellow>左クリック</yellow><gray>で下に切り替え</gray>
+        <yellow>右クリック</yellow><gray>で上に切り替え</gray>
+
         <gray>許可:</gray>
       allowed-rank: '<dark_aqua>- </dark_aqua><green>[rank]</green>'
       blocked-rank: '<dark_aqua>- </dark_aqua><red>[rank]</red>'
       minimal-rank: '<dark_aqua>- </dark_aqua><dark_green>[rank]</dark_green>'
-      menu-layout: '[description]'
+      menu-layout: |
+        [description]
+
+        <yellow>クリック</yellow><gray>で開く</gray>
       setting-cooldown: '<red>クールダウン中です</red>'
       setting-layout: |
         [description]
+
+        <yellow>クリック</yellow><gray>で切り替え</gray>
 
         <gray>現在の設定: [setting]</gray>
       setting-active: 有効
@@ -1992,6 +2064,8 @@ panel:
         <green>BentoBoxでGitHubに接続できるようにする</green>
         設定を変更するか、後で再試行してください。
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<green>あなたの[prefix_island]のホーム</green>'
     buttons:
@@ -2062,13 +2136,45 @@ panels:
     next:
       name: '<white><bold>次のページ</bold></white>'
       description: '<gray>[number]ページに切り替えます</gray>'
+  picker:
+    back:
+      name: '<white><bold>戻る</bold></white>'
+      description: '<gray>選択せずに戻ります。</gray>'
+    inventory:
+      name: '<white><bold>またはインベントリを使う</bold></white>'
+      description: '<gray>自分のインベントリのアイテムをクリックして選択します。</gray>'
+    search:
+      name: '<white><bold>検索</bold></white>'
+      description: '<gray>指定した文字を含む名前だけを表示します。</gray>'
+      clear-name: '<white><bold>検索をクリア</bold></white>'
+      clear-description: '<gray>すべてをもう一度表示します。</gray>'
+      title: '<white>検索</white>'
+      field: '名前に含まれる文字'
+      button: '<green>検索</green>'
   tips:
     click-to-next: '<yellow>次にクリックします。</yellow>'
     click-to-previous: '<yellow>以前にクリックしてください。</yellow>'
+    right-click-to-preview: '<yellow>右クリック</yellow><gray>でプレビューします。</gray>'
     click-to-choose: '<yellow>クリックして選択します。</yellow>'
     click-to-toggle: '<yellow>クリックして切り替えます。</yellow>'
     left-click-to-cycle-down: '<yellow>左クリックして下にサイクリングします。</yellow>'
     right-click-to-cycle-up: '<yellow>右クリックして上にサイクリングします。</yellow>'
+prompts:
+  buttons:
+    submit: '<green>送信</green>'
+  chat:
+    instructions: '<gray>チャットに答えを入力してください。キャンセルするには </gray><aqua>[cancel]</aqua><gray> と入力します。</gray>'
+    lines-instructions: '<gray>チャットに1行ずつ入力してください。終了するには </gray><aqua>[done]</aqua><gray>、キャンセルするには </gray><aqua>[cancel]</aqua><gray> と入力します。</gray>'
+    confirm-instructions: '<gray>確認するにはチャットに </gray><aqua>[confirm]</aqua><gray> と入力してください。それ以外はキャンセルになります。</gray>'
+    cancel-word: 'キャンセル'
+    done-word: '完了'
+    confirm-word: '確認'
+    timed-out: '<red>応答がありません - リクエストはキャンセルされました。</red>'
+  errors:
+    empty: '<red>先に何か入力してください。</red>'
+    too-long: '<red>長すぎます。上限は[number]文字です。</red>'
+    not-a-number: '<red>有効な数値ではありません。</red>'
+    out-of-range: '<red>[min]から[max]までの数値を入力してください。</red>'
 successfully-loaded: |
 
   <gold>____ _ ____</gold>

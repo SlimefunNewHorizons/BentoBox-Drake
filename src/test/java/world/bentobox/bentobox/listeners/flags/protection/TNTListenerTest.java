@@ -33,7 +33,9 @@ import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -46,6 +48,7 @@ import world.bentobox.bentobox.CommonTestSetup;
 import world.bentobox.bentobox.api.configuration.WorldSettings;
 import world.bentobox.bentobox.lists.Flags;
 import world.bentobox.bentobox.util.Util;
+import world.bentobox.bentobox.TestEvents;
 
 class TNTListenerTest extends CommonTestSetup {
 
@@ -116,7 +119,7 @@ class TNTListenerTest extends CommonTestSetup {
 
         listener.onTNTPriming(e);
         assertEquals(Result.DENY, e.useInteractedBlock());
-        Mockito.verify(notifier).notify(Mockito.any(), Mockito.eq("protection.protected"));
+        verify(notifier).notify(Mockito.any(), Mockito.eq("protection.protected"));
     }
 
     @Test
@@ -159,6 +162,26 @@ class TNTListenerTest extends CommonTestSetup {
         List<Block> list = new ArrayList<>();
         list.add(block);
         EntityExplodeEvent e = getExplodeEvent(entity, location, list);
+        listener.onExplosion(e);
+        assertFalse(e.isCancelled());
+        assertFalse(list.isEmpty());
+    }
+
+    @Test
+    void testOnSulfurCubeExplosion() {
+        List<Block> list = new ArrayList<>();
+        list.add(block);
+        EntityExplodeEvent e = getExplodeEvent(sulfurCube(), location, list);
+        listener.onExplosion(e);
+        assertTrue(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubeExplosionAllowed() {
+        when(island.isAllowed(Flags.TNT_DAMAGE)).thenReturn(true);
+        List<Block> list = new ArrayList<>();
+        list.add(block);
+        EntityExplodeEvent e = getExplodeEvent(sulfurCube(), location, list);
         listener.onExplosion(e);
         assertFalse(e.isCancelled());
         assertFalse(list.isEmpty());
@@ -317,10 +340,24 @@ class TNTListenerTest extends CommonTestSetup {
 
     @Test
     void testOnEntityExplosion() {
-        EntityDamageByEntityEvent e = new EntityDamageByEntityEvent(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION,
-                null, 20D);
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
         listener.onExplosion(e);
         assertTrue(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubeEntityExplosion() {
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(sulfurCube(), mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
+        listener.onExplosion(e);
+        assertTrue(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubeEntityExplosionAllowed() {
+        when(island.isAllowed(Flags.TNT_DAMAGE)).thenReturn(true);
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(sulfurCube(), mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
+        listener.onExplosion(e);
+        assertFalse(e.isCancelled());
     }
 
     @Test
@@ -328,8 +365,7 @@ class TNTListenerTest extends CommonTestSetup {
         Flags.WORLD_TNT_DAMAGE.setDefaultSetting(false);
         assertFalse(Flags.WORLD_TNT_DAMAGE.isSetForWorld(world));
         when(im.getProtectedIslandAt(any())).thenReturn(Optional.empty());
-        EntityDamageByEntityEvent e = new EntityDamageByEntityEvent(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, null,
-                20D);
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
         listener.onExplosion(e);
         assertTrue(e.isCancelled());
     }
@@ -339,8 +375,7 @@ class TNTListenerTest extends CommonTestSetup {
         Flags.WORLD_TNT_DAMAGE.setDefaultSetting(true);
         assertTrue(Flags.WORLD_TNT_DAMAGE.isSetForWorld(world));
         when(im.getProtectedIslandAt(any())).thenReturn(Optional.empty());
-        EntityDamageByEntityEvent e = new EntityDamageByEntityEvent(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, null,
-                20D);
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
         listener.onExplosion(e);
         assertFalse(e.isCancelled());
     }
@@ -348,10 +383,45 @@ class TNTListenerTest extends CommonTestSetup {
     @Test
     void testOnEntityExplosionWrongWorld() {
         when(iwm.inWorld(any(Location.class))).thenReturn(false);
-        EntityDamageByEntityEvent e = new EntityDamageByEntityEvent(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, null,
-                20D);
+        EntityDamageByEntityEvent e = TestEvents.damageByEntity(entity, mockPlayer, DamageCause.ENTITY_EXPLOSION, 20D);
         listener.onExplosion(e);
         assertFalse(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubePrimingNotAllowed() {
+        ItemStack flintAndSteel = new ItemStack(Material.FLINT_AND_STEEL);
+        when(inv.getItem(EquipmentSlot.HAND)).thenReturn(flintAndSteel);
+        PlayerInteractEntityEvent e = new PlayerInteractEntityEvent(mockPlayer, sulfurCube(), EquipmentSlot.HAND);
+        listener.onSulfurCubePriming(e);
+        assertTrue(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubePrimingAllowed() {
+        ItemStack flintAndSteel = new ItemStack(Material.FLINT_AND_STEEL);
+        when(island.isAllowed(any(), eq(Flags.TNT_PRIMING))).thenReturn(true);
+        when(inv.getItem(EquipmentSlot.HAND)).thenReturn(flintAndSteel);
+        PlayerInteractEntityEvent e = new PlayerInteractEntityEvent(mockPlayer, sulfurCube(), EquipmentSlot.HAND);
+        listener.onSulfurCubePriming(e);
+        assertFalse(e.isCancelled());
+    }
+
+    @Test
+    void testOnSulfurCubePrimingNonPrimingItem() {
+        ItemStack stone = new ItemStack(Material.STONE);
+        when(inv.getItem(EquipmentSlot.HAND)).thenReturn(stone);
+        PlayerInteractEntityEvent e = new PlayerInteractEntityEvent(mockPlayer, sulfurCube(), EquipmentSlot.HAND);
+        listener.onSulfurCubePriming(e);
+        assertFalse(e.isCancelled());
+    }
+
+    private Entity sulfurCube() {
+        Entity sulfurCube = mock(Entity.class);
+        when(sulfurCube.getType()).thenReturn(EntityType.SULFUR_CUBE);
+        when(sulfurCube.getWorld()).thenReturn(world);
+        when(sulfurCube.getLocation()).thenReturn(location);
+        return sulfurCube;
     }
 
 }

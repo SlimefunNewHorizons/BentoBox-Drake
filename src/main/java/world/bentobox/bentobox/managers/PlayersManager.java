@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +23,7 @@ import org.eclipse.jdt.annotation.Nullable;
 
 import world.bentobox.bentobox.BentoBox;
 import world.bentobox.bentobox.api.events.player.PlayerEvent;
+import world.bentobox.bentobox.api.flags.Flag;
 import world.bentobox.bentobox.api.user.User;
 import world.bentobox.bentobox.database.Database;
 import world.bentobox.bentobox.database.objects.Island;
@@ -179,7 +179,7 @@ public class PlayersManager {
         if (name.length() == 36 && name.contains("-")) {
             try {
                 return UUID.fromString(name);
-            } catch (Exception ignored) {
+            } catch (Exception _) {
                 // Not used
             }
         }
@@ -349,6 +349,32 @@ public class PlayersManager {
     }
 
     /**
+     * Returns the display mode the player last chose in the settings panel, so it opens the
+     * way they left it.
+     * @param playerUUID - the player's UUID
+     * @return the basic, advanced or expert display mode
+     * @since 3.23.3
+     */
+    public Flag.Mode getFlagsDisplayMode(UUID playerUUID) {
+        return getPlayer(playerUUID).getFlagsDisplayMode();
+    }
+
+    /**
+     * Remembers the display mode the player chose in the settings panel. Saves only when it
+     * changes.
+     * @param playerUUID - the player's UUID
+     * @param mode - the basic, advanced or expert display mode
+     * @since 3.23.3
+     */
+    public void setFlagsDisplayMode(UUID playerUUID, Flag.Mode mode) {
+        Players p = getPlayer(playerUUID);
+        if (p.getFlagsDisplayMode() != mode) {
+            p.setFlagsDisplayMode(mode);
+            handler.saveObjectAsync(p);
+        }
+    }
+
+    /**
      * Sets if a player is mid-teleport or not
      * @param uniqueId - unique ID
      */
@@ -457,76 +483,70 @@ public class PlayersManager {
         }
 
         // Clear ender chest – skipped if the ENDERCHEST_RESET event is cancelled
-        if (plugin.getIWM().isOnLeaveResetEnderChest(world)) {
-            if (!PlayerEvent.builder()
+        if ((plugin.getIWM().isOnLeaveResetEnderChest(world))
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.ENDERCHEST_RESET).build().isCancelled()) {
-                if (target.isOnline()) {
-                    target.getPlayer().getEnderChest().clear();
-                } else {
-                    Players p = getPlayer(target.getUniqueId());
-                    if (p != null) {
-                        p.addToPendingKick(world);
-                    }
+            if (target.isOnline()) {
+                target.getPlayer().getEnderChest().clear();
+            } else {
+                Players p = getPlayer(target.getUniqueId());
+                if (p != null) {
+                    p.addToPendingKick(world);
                 }
             }
         }
 
         // Clear inventory – skipped if the INVENTORY_RESET event is cancelled
-        if ((kicked && plugin.getIWM().isOnLeaveResetInventory(world) && !plugin.getIWM().isKickedKeepInventory(world))
-                || (!kicked && plugin.getIWM().isOnLeaveResetInventory(world))) {
-            if (!PlayerEvent.builder()
+        if (((kicked && plugin.getIWM().isOnLeaveResetInventory(world) && !plugin.getIWM().isKickedKeepInventory(world))
+                || (!kicked && plugin.getIWM().isOnLeaveResetInventory(world)))
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.INVENTORY_RESET).build().isCancelled()) {
-                if (target.isOnline()) {
-                    target.getPlayer().getInventory().clear();
-                } else {
-                    Players p = getPlayer(target.getUniqueId());
-                    if (p != null) {
-                        p.addToPendingKick(world);
-                    }
+            if (target.isOnline()) {
+                target.getPlayer().getInventory().clear();
+            } else {
+                Players p = getPlayer(target.getUniqueId());
+                if (p != null) {
+                    p.addToPendingKick(world);
                 }
             }
         }
 
         // Withdraw money – skipped if the MONEY_RESET event is cancelled
-        if (plugin.getSettings().isUseEconomy() && plugin.getIWM().isOnLeaveResetMoney(world)) {
-            if (!PlayerEvent.builder()
+        if ((plugin.getSettings().isUseEconomy() && plugin.getIWM().isOnLeaveResetMoney(world))
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.MONEY_RESET).build().isCancelled()) {
-                plugin.getVault().ifPresent(vault -> vault.withdraw(target, vault.getBalance(target), world));
-            }
+            plugin.getVault().ifPresent(vault -> vault.withdraw(target, vault.getBalance(target), world));
         }
 
         // Reset health – skipped if the HEALTH_RESET event is cancelled
-        if (plugin.getIWM().isOnLeaveResetHealth(world) && target.isPlayer()) {
-            if (!PlayerEvent.builder()
+        if ((plugin.getIWM().isOnLeaveResetHealth(world) && target.isPlayer())
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.HEALTH_RESET).build().isCancelled()) {
-                Util.resetHealth(target.getPlayer());
-            }
+            Util.resetHealth(target.getPlayer());
         }
 
         // Reset hunger – skipped if the HUNGER_RESET event is cancelled
-        if (plugin.getIWM().isOnLeaveResetHunger(world) && target.isPlayer()) {
-            if (!PlayerEvent.builder()
+        if ((plugin.getIWM().isOnLeaveResetHunger(world) && target.isPlayer())
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.HUNGER_RESET).build().isCancelled()) {
-                target.getPlayer().setFoodLevel(20);
-            }
+            target.getPlayer().setFoodLevel(20);
         }
 
         // Reset XP – skipped if the EXP_RESET event is cancelled
-        if (plugin.getIWM().isOnLeaveResetXP(world) && target.isPlayer()) {
-            if (!PlayerEvent.builder()
+        if ((plugin.getIWM().isOnLeaveResetXP(world) && target.isPlayer())
+                && !PlayerEvent.builder()
                     .world(world).island(island).involvedPlayer(target.getUniqueId())
                     .reason(PlayerEvent.Reason.EXP_RESET).build().isCancelled()) {
-                // Player collected XP (displayed)
-                target.getPlayer().setLevel(0);
-                target.getPlayer().setExp(0);
-                // Player total XP (not displayed)
-                target.getPlayer().setTotalExperience(0);
-            }
+            // Player collected XP (displayed)
+            target.getPlayer().setLevel(0);
+            target.getPlayer().setExp(0);
+            // Player total XP (not displayed)
+            target.getPlayer().setTotalExperience(0);
         }
     }
 

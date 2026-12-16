@@ -1,10 +1,14 @@
 package world.bentobox.bentobox.api.flags;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -23,10 +27,13 @@ import world.bentobox.bentobox.api.flags.clicklisteners.WorldToggleClick;
 import world.bentobox.bentobox.api.localization.TextVariables;
 import world.bentobox.bentobox.api.panels.PanelItem;
 import world.bentobox.bentobox.api.panels.builders.PanelItemBuilder;
+import world.bentobox.bentobox.api.panels.reader.ItemTemplateRecord;
 import world.bentobox.bentobox.api.user.User;
 import world.bentobox.bentobox.database.objects.Island;
+import world.bentobox.bentobox.managers.IslandWorldManager;
 import world.bentobox.bentobox.managers.RanksManager;
 import world.bentobox.bentobox.util.ItemParser;
+import world.bentobox.bentobox.util.Util;
 
 
 public class Flag implements Comparable<Flag> {
@@ -136,6 +143,7 @@ public class Flag implements Comparable<Flag> {
     }
 
     private static final String PROTECTION_FLAGS = "protection.flags.";
+    private static final String FLAG_ITEM = "protection.panel.flag-item.";
 
     private final String id;
     private final Material icon;
@@ -152,6 +160,7 @@ public class Flag implements Comparable<Flag> {
     private final Mode mode;
     private final Set<Flag> subflags;
     private final HideWhen hideWhen;
+    private final boolean hiddenByDefault;
     private boolean isSubFlag;
     private Flag parentFlag;
 
@@ -173,6 +182,7 @@ public class Flag implements Comparable<Flag> {
         this.mode = builder.mode;
         this.subflags = builder.subflags;
         this.hideWhen = builder.hideWhen;
+        this.hiddenByDefault = builder.hiddenByDefault;
         this.isSubFlag = false;
         this.parentFlag = null;
     }
@@ -328,6 +338,60 @@ public class Flag implements Comparable<Flag> {
     }
 
     /**
+     * A flag that is hidden by default is not shown to players in a world until
+     * an admin chooses to show it there.
+     * @return true if this flag starts out hidden from players
+     * @since 3.24.0
+     */
+    public boolean isHiddenByDefault() {
+        return hiddenByDefault;
+    }
+
+    /**
+     * Whether this flag is hidden from players in a world. A flag is hidden if an
+     * admin has hidden it, or if it is {@link #isHiddenByDefault() hidden by default}
+     * and no admin has chosen to show it. Ops always see hidden flags.
+     * @param world the world
+     * @return true if players should not see this flag in the world
+     * @since 3.24.0
+     */
+    public boolean isHidden(@NonNull World world) {
+        IslandWorldManager iwm = BentoBox.getInstance().getIWM();
+        return iwm.getHiddenFlags(world).contains(id)
+                || (hiddenByDefault && !iwm.getShownFlags(world).contains(id));
+    }
+
+    /**
+     * Hides this flag from players in a world, or shows it again, and saves the choice.
+     * Does nothing if the world is not a game mode world.
+     * @param world the world
+     * @param hidden true to hide the flag, false to show it
+     * @since 3.24.0
+     */
+    public void setHidden(@NonNull World world, boolean hidden) {
+        IslandWorldManager iwm = BentoBox.getInstance().getIWM();
+        // Mutate the game mode's live list - IWM#getHiddenFlags returns an immutable
+        // empty list when the world is not a game world (java:S6322)
+        iwm.getAddon(world).ifPresent(gameModeAddon -> {
+            List<String> hiddenFlags = gameModeAddon.getWorldSettings().getHiddenFlags();
+            hiddenFlags.remove(id);
+            if (hidden) {
+                hiddenFlags.add(id);
+            }
+            gameModeAddon.saveWorldSettings();
+            if (hiddenByDefault) {
+                // Remember that an admin chose to show a flag that would otherwise stay hidden
+                List<String> shownFlags = iwm.getShownFlags(world);
+                shownFlags.remove(id);
+                if (!hidden) {
+                    shownFlags.add(id);
+                }
+                iwm.saveCoreWorldSettings(world);
+            }
+        });
+    }
+
+    /**
      * @return the isSubFlag
      */
     public boolean isSubFlag() {
@@ -449,50 +513,161 @@ public class Flag implements Comparable<Flag> {
      */
     @Nullable
     public PanelItem toPanelItem(BentoBox plugin, User user, World world, @Nullable Island island, boolean invisible) {
+        return toPanelItem(plugin, user, world, island, invisible, null);
+    }
+
+    /**
+     * Converts a flag to a panel item, taking the icon, name layout, lore layout and tooltips from
+     * a panel template button wherever the template provides them.
+     * <p>
+     * The template's {@code icon} overrides the flag's icon. Its {@code title} is used as the name
+     * layout in place of {@code protection.panel.flag-item.name-layout}, and its
+     * {@code description} as the lore layout in place of the type-specific layout key. The
+     * tooltips of its {@code actions} are inserted where the lore layout has a {@code [tooltips]}
+     * placeholder, or appended after the lore when it has none. The rank list of a protection
+     * flag is likewise inserted at {@code [ranks]} when the layout has that placeholder and
+     * appended otherwise, so layouts written before these placeholders existed render as before.
+     * @param plugin - plugin
+     * @param user - user that will see this flag
+     * @param world - the world this flag is being shown for. If island is present, then world is the same as the island.
+     * @param island - target island, if any
+     * @param invisible - true if this flag is not visible to players
+     * @param template - the template button describing this flag, or null for the defaults
+     * @return - PanelItem for this flag or null if item is invisible to user
+     * @since 3.23.1
+     */
+    @Nullable
+    public PanelItem toPanelItem(BentoBox plugin, User user, World world, @Nullable Island island, boolean invisible,
+            @Nullable ItemTemplateRecord template) {
         // Invisibility
         if (!user.isOp() && invisible) {
             return null;
         }
-        PanelItemBuilder pib = new PanelItemBuilder()
-                .icon(ItemParser.parse(user.getTranslationOrNothing(this.getIconReference()), new ItemStack(icon)))
-                .name(user.getTranslation("protection.panel.flag-item.name-layout", TextVariables.NAME,
-                        user.getTranslation(getNameReference())))
-                .clickHandler(clickHandler)
-                .invisible(invisible);
+        PanelItemBuilder pib = baseItem(user, invisible, template);
+        String layout = template == null ? null : template.description();
+        String tooltips = tooltips(user, template);
         if (hasSubPanel()) {
-            pib.description(user.getTranslation("protection.panel.flag-item.menu-layout", TextVariables.DESCRIPTION, user.getTranslation(getDescriptionReference())));
+            addLore(user, pib, layoutOrDefault(layout, "menu-layout"), "", "", tooltips, null);
             return pib.build();
         }
 
-        return switch (getType()) {
-        case PROTECTION -> createProtectionFlag(user, world, island, pib).build();
-        case SETTING -> createSettingFlag(user, island, pib).build();
-        case WORLD_SETTING -> createWorldSettingFlag(user, world, pib).build();
-
-        };
-
-    }
-
-    private PanelItemBuilder createWorldSettingFlag(User user, World world, PanelItemBuilder pib) {
-        String worldSetting = this.isSetForWorld(world)
-                ? user.getTranslation("protection.panel.flag-item.setting-active")
-                : user.getTranslation("protection.panel.flag-item.setting-disabled");
-        pib.description(user.getTranslation("protection.panel.flag-item.setting-layout", TextVariables.DESCRIPTION, user.getTranslation(getDescriptionReference())
-                , "[setting]", worldSetting));
-        return pib;
-    }
-
-    private PanelItemBuilder createSettingFlag(User user, Island island, PanelItemBuilder pib) {
-        if (island != null) {
-            String islandSetting = island.isAllowed(this) ? user.getTranslation("protection.panel.flag-item.setting-active")
-                    : user.getTranslation("protection.panel.flag-item.setting-disabled");
-            pib.description(user.getTranslation("protection.panel.flag-item.setting-layout", TextVariables.DESCRIPTION, user.getTranslation(getDescriptionReference())
-                    , "[setting]", islandSetting));
-            if (this.cooldown > 0 && island.isCooldown(this)) {
-                pib.description(user.getTranslation("protection.panel.flag-item.setting-cooldown"));
-            }
+        switch (getType()) {
+        case PROTECTION -> createProtectionFlag(user, world, island, pib, layout, tooltips);
+        case SETTING -> createSettingFlag(user, island, pib, layout, tooltips);
+        case WORLD_SETTING -> createWorldSettingFlag(user, world, pib, layout, tooltips);
         }
-        return pib;
+        return pib.build();
+    }
+
+    /**
+     * Converts a flag to a panel item that shows it as a protection flag set to the given rank,
+     * rather than to any island's rank: for example the default rank that new islands receive.
+     * The item keeps the flag's own click handler; callers that change what a click does must
+     * replace it. Icon, name layout, lore layout and tooltips come from the template as in
+     * {@link #toPanelItem(BentoBox, User, World, Island, boolean, ItemTemplateRecord)}.
+     * @param user - user that will see this flag
+     * @param rank - the rank to show the flag at
+     * @param template - the template button describing this flag, or null for the defaults
+     * @return - PanelItem for this flag
+     * @since 3.23.1
+     */
+    @NonNull
+    public PanelItem toPanelItemForRank(User user, int rank, @Nullable ItemTemplateRecord template) {
+        PanelItemBuilder pib = baseItem(user, false, template);
+        String layout = template == null ? null : template.description();
+        addLore(user, pib, layoutOrDefault(layout, "description-layout"), "", getRankLines(user, rank),
+                tooltips(user, template), null);
+        return pib.build();
+    }
+
+    /**
+     * @return a builder with the flag's icon, name and click handler, taking the icon and name
+     * layout from the template where it provides them
+     */
+    private PanelItemBuilder baseItem(User user, boolean invisible, @Nullable ItemTemplateRecord template) {
+        ItemStack iconStack = template != null && template.icon() != null ? template.icon().clone()
+                : ItemParser.parse(user.getTranslationOrNothing(this.getIconReference()), new ItemStack(icon));
+        String nameLayout = template != null && template.title() != null ? template.title()
+                : FLAG_ITEM + "name-layout";
+        return new PanelItemBuilder()
+                .icon(iconStack)
+                .name(user.getTranslation(nameLayout, TextVariables.NAME, user.getTranslation(getNameReference())))
+                .clickHandler(clickHandler)
+                .invisible(invisible);
+    }
+
+    /**
+     * @return the translated tooltips of the template's actions, one per line, or empty
+     */
+    private static String tooltips(User user, @Nullable ItemTemplateRecord template) {
+        return template == null ? "" : template.actions().stream()
+                .map(ItemTemplateRecord.ActionRecords::tooltip)
+                .filter(Objects::nonNull)
+                .map(user::getTranslation)
+                .filter(t -> !t.isBlank())
+                .collect(Collectors.joining("\n"));
+    }
+
+    /**
+     * @param layout - lore layout from a template, or null
+     * @param defaultKey - key under {@code protection.panel.flag-item.} to use when there is none
+     * @return the layout reference to translate
+     */
+    private static String layoutOrDefault(@Nullable String layout, String defaultKey) {
+        return layout != null ? layout : FLAG_ITEM + defaultKey;
+    }
+
+    /**
+     * Adds the lore of a flag item: the layout with the description, setting, ranks and tooltips
+     * substituted. Ranks and tooltips that the layout has no placeholder for are appended after
+     * it, ranks first, then an empty line and the tooltips.
+     * @param user - viewer
+     * @param pib - item builder to add the lore to
+     * @param layoutKey - locale reference of the lore layout
+     * @param setting - value for {@code [setting]}
+     * @param ranks - rank lines for {@code [ranks]}, or empty
+     * @param tooltips - tooltip lines for {@code [tooltips]}, or empty
+     * @param afterLayout - an extra line that follows the layout, or null
+     */
+    private void addLore(User user, PanelItemBuilder pib, String layoutKey, String setting, String ranks,
+            String tooltips, @Nullable String afterLayout) {
+        // The untranslated layout tells us which placeholders it carries
+        String raw = user.getTranslation(layoutKey);
+        pib.description(user.getTranslation(layoutKey,
+                TextVariables.DESCRIPTION, user.getTranslation(getDescriptionReference()),
+                "[setting]", setting,
+                "[ranks]", ranks,
+                "[tooltips]", tooltips));
+        if (afterLayout != null) {
+            pib.description(afterLayout);
+        }
+        if (!ranks.isEmpty() && !raw.contains("[ranks]")) {
+            pib.description(ranks);
+        }
+        if (!tooltips.isEmpty() && !raw.contains("[tooltips]")) {
+            pib.description("");
+            pib.description(tooltips);
+        }
+    }
+
+    private void createWorldSettingFlag(User user, World world, PanelItemBuilder pib, @Nullable String layout,
+            String tooltips) {
+        String worldSetting = this.isSetForWorld(world)
+                ? user.getTranslation(FLAG_ITEM + "setting-active")
+                : user.getTranslation(FLAG_ITEM + "setting-disabled");
+        addLore(user, pib, layoutOrDefault(layout, "setting-layout"), worldSetting, "", tooltips, null);
+    }
+
+    private void createSettingFlag(User user, @Nullable Island island, PanelItemBuilder pib, @Nullable String layout,
+            String tooltips) {
+        if (island != null) {
+            String islandSetting = island.isAllowed(this) ? user.getTranslation(FLAG_ITEM + "setting-active")
+                    : user.getTranslation(FLAG_ITEM + "setting-disabled");
+            String cooldownLine = this.cooldown > 0 && island.isCooldown(this)
+                    ? user.getTranslation(FLAG_ITEM + "setting-cooldown")
+                    : null;
+            addLore(user, pib, layoutOrDefault(layout, "setting-layout"), islandSetting, "", tooltips, cooldownLine);
+        }
     }
 
     /**
@@ -504,43 +679,65 @@ public class Flag implements Comparable<Flag> {
      * which falls back to {@link #isSetForWorld(World)} when there is no island
      * at the location.
      */
-    private PanelItemBuilder createProtectionFlag(User user, World world, Island island, PanelItemBuilder pib) {
+    private void createProtectionFlag(User user, World world, @Nullable Island island, PanelItemBuilder pib,
+            @Nullable String layout, String tooltips) {
         if (island == null) {
             // Off-island the world setting decides, not any island's ranks
-            return createWorldSettingFlag(user, world, pib);
+            createWorldSettingFlag(user, world, pib, layout, tooltips);
+            return;
         }
-        int y = island.getFlag(this);
-        // Protection flag
-
-        pib.description(user.getTranslation("protection.panel.flag-item.description-layout",
-                TextVariables.DESCRIPTION, user.getTranslation(getDescriptionReference())));
-
-        RanksManager.getInstance().getRanks().forEach((reference, score) -> {
-            String rankName = user.getTranslation(reference);
-            if (score > RanksManager.BANNED_RANK && score < y) {
-                pib.description(getRankTranslation(user, "protection.panel.flag-item.blocked-rank", rankName));
-            } else if (score <= RanksManager.OWNER_RANK && score > y) {
-                pib.description(getRankTranslation(user, "protection.panel.flag-item.allowed-rank", rankName));
-            } else if (score == y) {
-                pib.description(getRankTranslation(user, "protection.panel.flag-item.minimal-rank", rankName));
-            }
-        });
-
-        return pib;
+        addLore(user, pib, layoutOrDefault(layout, "description-layout"), "", getRankLines(user, island.getFlag(this)),
+                tooltips, null);
     }
 
     /**
-     * Gets a rank translation, supporting both MiniMessage format (with [rank] placeholder)
-     * and legacy format (without placeholder, rank name concatenated at end).
+     * Builds the rank list shown in a protection flag's lore: one line per rank, marking it as
+     * allowed, blocked, or the minimum rank for the flag.
+     * @param user - viewer
+     * @param rank - the rank the flag is set to
+     * @return the rank lines joined by newlines
+     * @since 3.23.1
      */
-    private String getRankTranslation(User user, String key, String rankName) {
+    public String getRankLines(User user, int rank) {
+        List<String> lines = new ArrayList<>();
+        RanksManager.getInstance().getRanks().forEach((reference, score) -> {
+            String rankName = user.getTranslation(reference);
+            if (score > RanksManager.BANNED_RANK && score < rank) {
+                lines.add(getRankLine(user, FLAG_ITEM + "blocked-rank", rankName));
+            } else if (score <= RanksManager.OWNER_RANK && score > rank) {
+                lines.add(getRankLine(user, FLAG_ITEM + "allowed-rank", rankName));
+            } else if (score == rank) {
+                lines.add(getRankLine(user, FLAG_ITEM + "minimal-rank", rankName));
+            }
+        });
+        return String.join("\n", lines);
+    }
+
+    /**
+     * Translates one rank line of a rank list, such as {@code protection.panel.flag-item.allowed-rank}.
+     * Current locale entries carry a {@code [rank]} placeholder, e.g.
+     * {@code <dark_aqua>- </dark_aqua><green>[rank]</green>}. Locale files written before
+     * that placeholder existed end in a bare color code instead, e.g. {@code &3 - &a}, and the rank
+     * name is appended. The name must be appended <em>before</em> the colors are converted: a color
+     * code with no text after it is dropped by the conversion, so translating first and appending
+     * after would show every rank in the prefix color, whether allowed or blocked.
+     * @param user - viewer
+     * @param key - locale reference of the rank line
+     * @param rankName - translated rank name
+     * @return the rank line, as a legacy color-coded string
+     * @since 3.23.7
+     */
+    public static String getRankLine(User user, String key, String rankName) {
         String translation = user.getTranslation(key, TextVariables.RANK, rankName);
-        // If [rank] placeholder was not in the locale string (legacy format),
-        // the rank name won't appear in the result — fall back to concatenation
-        if (!translation.contains(rankName)) {
-            translation = user.getTranslation(key) + rankName;
+        if (translation.contains(rankName)) {
+            return translation;
         }
-        return translation;
+        // No [rank] placeholder: an old-style locale entry
+        String raw = user.getTranslationNoColor(key);
+        if (raw == null) {
+            return user.getTranslation(key) + rankName;
+        }
+        return Util.componentToLegacy(Util.parseMiniMessageOrLegacy(raw + rankName));
     }
 
     /**
@@ -645,6 +842,7 @@ public class Flag implements Comparable<Flag> {
 
         // Hide when indicator
         private HideWhen hideWhen = HideWhen.NEVER;
+        private boolean hiddenByDefault;
 
         /**
          * Builder for making flags
@@ -800,6 +998,18 @@ public class Flag implements Comparable<Flag> {
          */
         public Builder hideWhen(HideWhen hideWhen) {
             this.hideWhen = hideWhen;
+            return this;
+        }
+
+        /**
+         * Hide this flag from players until an admin chooses to show it. Use this for
+         * settings that most servers will not want players to change.
+         * @param hiddenByDefault true to start hidden
+         * @return Builder - flag builder
+         * @since 3.24.0
+         */
+        public Builder hiddenByDefault(boolean hiddenByDefault) {
+            this.hiddenByDefault = hiddenByDefault;
             return this;
         }
 

@@ -5,14 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
@@ -322,16 +321,25 @@ class YamlDatabaseHandlerTest extends CommonTestSetup {
 
     @Test
     void testDeserializeEnumZombifiedPiglin() throws Exception {
-        // Backwards compatibility: PIG_ZOMBIE should resolve
-        Object result = deserializeEnumMethod.invoke(handler, "PIG_ZOMBIE", EntityType.class);
-        // Should return ZOMBIFIED_PIGLIN if present, or PIG_ZOMBIE, or PIG as fallback
-        assertSame(EntityType.class, result.getClass().getDeclaringClass() != null ? result.getClass().getDeclaringClass() : result.getClass());
+        // Backwards compatibility: PIG_ZOMBIE should resolve to ZOMBIFIED_PIGLIN
+        assertEquals(EntityType.ZOMBIFIED_PIGLIN, deserializeEnumMethod.invoke(handler, "PIG_ZOMBIE", EntityType.class));
     }
 
     @Test
     void testDeserializeEnumZombifiedPiglinDirect() throws Exception {
-        Object result = deserializeEnumMethod.invoke(handler, "ZOMBIFIED_PIGLIN", EntityType.class);
-        assertSame(EntityType.class, result.getClass().getDeclaringClass() != null ? result.getClass().getDeclaringClass() : result.getClass());
+        assertEquals(EntityType.ZOMBIFIED_PIGLIN, deserializeEnumMethod.invoke(handler, "ZOMBIFIED_PIGLIN", EntityType.class));
+    }
+
+    @Test
+    void testDeserializeEnumGrassMaterial() throws Exception {
+        // Backwards compatibility: GRASS should resolve to the Material SHORT_GRASS, not an Optional
+        assertEquals(Material.SHORT_GRASS, deserializeEnumMethod.invoke(handler, "GRASS", Material.class));
+    }
+
+    @Test
+    void testDeserializeEnumRenamesOnlyApplyToTheirOwnEnum() throws Exception {
+        // PIG_ZOMBIE is not a Material, so it must not come back as an EntityType
+        assertNull(deserializeEnumMethod.invoke(handler, "PIG_ZOMBIE", Material.class));
     }
 
     @Override
@@ -643,22 +651,21 @@ class YamlDatabaseHandlerTest extends CommonTestSetup {
     void testDeleteIDNull() {
         when(plugin.isEnabled()).thenReturn(false);
         // Should not throw
-        handler.deleteID(null);
+        assertDoesNotThrow(() -> handler.deleteID(null));
     }
 
     @Test
     void testDeleteIDNoFolder() {
         when(plugin.isEnabled()).thenReturn(false);
         // Folder doesn't exist - should not throw
-        handler.deleteID("nonexistent");
+        assertDoesNotThrow(() -> handler.deleteID("nonexistent"));
     }
 
     // ---- close() ----
 
     @Test
     void testClose() {
-        // Should not throw
-        handler.close();
+        assertDoesNotThrow(() -> handler.close());
     }
 
     // ---- loadObject with map containing dots ----

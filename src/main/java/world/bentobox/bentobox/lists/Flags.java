@@ -14,6 +14,7 @@ import world.bentobox.bentobox.api.flags.Flag.Type;
 import world.bentobox.bentobox.api.flags.clicklisteners.CycleClick;
 import world.bentobox.bentobox.listeners.flags.clicklisteners.CommandRankClickListener;
 import world.bentobox.bentobox.listeners.flags.clicklisteners.GeoLimitClickListener;
+import world.bentobox.bentobox.listeners.flags.clicklisteners.GeoMobLimitTab.EntityLimitTabType;
 import world.bentobox.bentobox.listeners.flags.clicklisteners.MobLimitClickListener;
 import world.bentobox.bentobox.listeners.flags.protection.BlockInteractionListener;
 import world.bentobox.bentobox.listeners.flags.protection.BreakBlocksListener;
@@ -380,7 +381,6 @@ public final class Flags {
 
     /**
      * This flag allows choosing which island member group can activate sculk sensors.
-     * TODO: Enums#getIfPresent is used to support 1.18
      * @since 1.21.0
      */
     public static final Flag SCULK_SENSOR = new Flag.Builder(SCULKSENSOR, Enums.getIfPresent(Material.class, SCULKSENSOR).or(Material.BARRIER)).
@@ -395,7 +395,6 @@ public final class Flags {
 
     /**
      * This flag allows choosing which island member group can activate sculk shrieker.
-     * TODO: Enums#getIfPresent is used to support 1.18
      * @since 1.21.0
      */
     public static final Flag SCULK_SHRIEKER = new Flag.Builder(SCULKSHRIEKER, Enums.getIfPresent(Material.class, SCULKSHRIEKER).or(Material.BARRIER)).
@@ -428,6 +427,16 @@ public final class Flags {
             .defaultRank(DISABLED).cooldown(60).mode(Flag.Mode.BASIC).build();
     public static final Flag PVP_END = new Flag.Builder("PVP_END", Material.END_CRYSTAL).type(Type.SETTING)
             .defaultRank(DISABLED).cooldown(60).mode(Flag.Mode.BASIC).build();
+
+    /**
+     * World setting: whether players can hurt each other where there is no island at all.
+     * On an island the island's own PVP setting for that dimension always decides; this
+     * only covers the wilderness of a game world, where PVP was previously always off.
+     * Off by default, so existing worlds behave as before.
+     * @since 3.24.0
+     */
+    public static final Flag PVP_OUTSIDE_ISLANDS = new Flag.Builder("PVP_OUTSIDE_ISLANDS", Material.STONE_SWORD)
+            .type(Type.WORLD_SETTING).defaultSetting(false).build();
 
     // Fire
     /**
@@ -583,6 +592,14 @@ public final class Flags {
     public static final Flag LIMIT_MOBS = new Flag.Builder("LIMIT_MOBS", Material.CHAINMAIL_BOOTS).type(Type.WORLD_SETTING)
             .listener(new LimitMobsListener()).clickHandler(new MobLimitClickListener()).usePanel(true).build();
 
+    /**
+     * Admin list of mobs that may always spawn, overriding the animal and monster spawning flags
+     * at both world and island level. Enforced by {@link MobSpawnListener}; {@link #LIMIT_MOBS} still wins.
+     * @since 3.23.6
+     */
+    public static final Flag ALLOW_MOBS = new Flag.Builder("ALLOW_MOBS", Material.IRON_INGOT).type(Type.WORLD_SETTING)
+            .clickHandler(new MobLimitClickListener(EntityLimitTabType.MOB_ALLOW)).usePanel(true).build();
+
     public static final Flag REMOVE_MOBS = new Flag.Builder("REMOVE_MOBS", Material.GLOWSTONE_DUST).type(Type.WORLD_SETTING)
             .listener(new RemoveMobsListener()).defaultSetting(true).build();
 
@@ -625,6 +642,16 @@ public final class Flags {
             .listener(new ChestDamageListener()).build();
     public static final Flag CREEPER_DAMAGE = new Flag.Builder("CREEPER_DAMAGE", Material.GREEN_SHULKER_BOX).listener(new CreeperListener()).type(Type.WORLD_SETTING)
             .defaultSetting(true).build();
+    /**
+     * Island setting that toggles whether creeper explosions break blocks on that island.
+     * It only has an effect while the world setting {@link #CREEPER_DAMAGE} allows creeper
+     * damage. Hidden from players until an admin chooses to show it.
+     * @since 3.24.0
+     * @see CreeperListener
+     */
+    public static final Flag CREEPER_BLOCK_DAMAGE = new Flag.Builder("CREEPER_BLOCK_DAMAGE", Material.GUNPOWDER)
+            .type(Type.SETTING).defaultSetting(true).hiddenByDefault(true).build();
+
     /**
      * Prevents visitors from triggering a creeper to blow up an island.
      * @see CreeperListener

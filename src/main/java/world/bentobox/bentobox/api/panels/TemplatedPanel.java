@@ -5,11 +5,14 @@
 
 package world.bentobox.bentobox.api.panels;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 
+import org.bukkit.event.inventory.ClickType;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -36,13 +39,14 @@ public class TemplatedPanel extends Panel {
     public TemplatedPanel(@NonNull TemplatedPanelBuilder builder) {
         this.user = builder.getUser();
         this.setWorld(builder.getWorld());
+        this.setIsland(builder.getIsland());
         this.setListener(builder.getListener());
 
         this.panelTemplate = builder.getPanelTemplate();
         // Init type creators
         this.typeCreators = new HashMap<>(builder.getObjectCreatorMap());
-        this.typeIndex = new HashMap<>(builder.getObjectCreatorMap().size());
-        this.typeSlotMap = new HashMap<>(builder.getObjectCreatorMap().size());
+        this.typeIndex = HashMap.newHashMap(builder.getObjectCreatorMap().size());
+        this.typeSlotMap = HashMap.newHashMap(builder.getObjectCreatorMap().size());
 
         this.parameters = builder.getParameters().toArray(new String[0]);
 
@@ -57,16 +61,54 @@ public class TemplatedPanel extends Panel {
      * This method generates the panel from the template.
      */
     private void generatePanel() {
-        Map<Integer, PanelItem> items = switch (this.panelTemplate.type()) {
+        Map<Integer, PanelItem> items = this.generateItems();
+
+        super.makePanel(this.user.getTranslation(this.panelTemplate.title(), this.parameters), items,
+                items.keySet().stream().max(Comparator.naturalOrder()).orElse(9), this.user,
+                this.getListener().orElse(null), this.panelTemplate.type());
+    }
+
+    /**
+     * Regenerates this panel from its template, running every registered button builder again.
+     * If the panel is open and its title and size are unchanged, the items of the open inventory
+     * are updated in place, which avoids the close/open event cascade of a full reopen. Otherwise
+     * the panel is reopened. Use this to refresh a panel after a click instead of building a new
+     * one.
+     *
+     * @param parameters new parameters for the panel title, or none to keep the current ones
+     * @since 3.23.1
+     */
+    public void regenerate(@NonNull String... parameters) {
+        if (this.panelTemplate == null) {
+            return;
+        }
+        if (parameters.length > 0) {
+            this.parameters = parameters;
+        }
+        // Reset the per-type slot counters so the builders see the same slots as on first build
+        this.typeIndex.clear();
+        this.typeSlotMap.clear();
+        Map<Integer, PanelItem> items = this.generateItems();
+        String title = this.user.getTranslation(this.panelTemplate.title(), this.parameters);
+        int size = items.keySet().stream().max(Comparator.naturalOrder()).orElse(9);
+        if (!super.tryRefreshInPlace(title, items, size)) {
+            super.makePanel(title, items, size, this.user, this.getListener().orElse(null),
+                    this.panelTemplate.type());
+        }
+    }
+
+    /**
+     * Builds the item map for the panel type of the template.
+     *
+     * @return items keyed by slot
+     */
+    private Map<Integer, PanelItem> generateItems() {
+        return switch (this.panelTemplate.type()) {
         case INVENTORY -> this.populateInventoryPanel(new PanelItem[6][9]);
         case HOPPER -> this.populateInventoryPanel(new PanelItem[1][5]);
         case DROPPER -> this.populateInventoryPanel(new PanelItem[3][3]);
         case ANVIL -> this.populateInventoryPanel(new PanelItem[4][9]);
         };
-
-        super.makePanel(this.user.getTranslation(this.panelTemplate.title(), this.parameters), items,
-                items.keySet().stream().max(Comparator.naturalOrder()).orElse(9), this.user,
-                this.getListener().orElse(null), this.panelTemplate.type());
     }
 
     /**
@@ -209,7 +251,7 @@ public class TemplatedPanel extends Panel {
      * @return The map that links index of button to panel item.
      */
     private Map<Integer, PanelItem> createItemMap(PanelItem[][] itemArray) {
-        Map<Integer, PanelItem> itemMap = new HashMap<>(itemArray.length * itemArray[0].length);
+        Map<Integer, PanelItem> itemMap = HashMap.newHashMap(itemArray.length * itemArray[0].length);
         int correctIndex = 0;
 
         for (int i = 0; i < itemArray.length; i++) {
@@ -280,8 +322,9 @@ public class TemplatedPanel extends Panel {
         String type = String.valueOf(rec.dataMap().getOrDefault("type", ""));
 
         if (!this.typeCreators.containsKey(type)) {
-            // There are no object with a given type.
-            return this.makeFallBack(rec.fallback());
+            // The panel has no button of this type: try the types every panel understands
+            PanelItem builtIn = this.makeBuiltInButton(type, rec);
+            return builtIn == null ? this.makeFallBack(rec.fallback()) : builtIn;
         }
 
         BiFunction<ItemTemplateRecord, ItemSlot, PanelItem> buttonBuilder = this.typeCreators.get(type);
@@ -296,14 +339,86 @@ public class TemplatedPanel extends Panel {
     }
 
     /**
-     * This method creates a fallback button for given record.
-     * 
-     * @param rec Record which fallback must be created.
-     * @return PanelItem if fallback was creates successfully, otherwise null.
+     * Makes a button of one of the types that work in every templated panel, so
+     * server owners can link panels into their own menus without any code:
+     * <ul>
+     *   <li>{@value #TYPE_COMMAND} closes the panel and runs the command given in
+     *       {@code data.command} as the player who clicked, with that player's own
+     *       permissions. {@code [player]} in the command is replaced by their name.</li>
+     *   <li>{@value #TYPE_CLOSE} closes the panel.</li>
+     * </ul>
+     * A panel that registers its own button of the same type keeps its own behaviour.
+     * If the button lists actions, only those click types work and their tooltips are
+     * added to the description; with no actions any click works.
+     *
+     * @param type the button type from the template
+     * @param rec template of the button
+     * @return the button, or null if the type is not a built-in one or the template is incomplete
+     * @since 3.24.0
      */
     @Nullable
-    private PanelItem makeFallBack(@Nullable ItemTemplateRecord rec) {
-        return rec == null ? null : this.makeButton(rec.fallback());
+    private PanelItem makeBuiltInButton(String type, @NonNull ItemTemplateRecord rec) {
+        final String command;
+        if (TYPE_COMMAND.equals(type)) {
+            command = String.valueOf(rec.dataMap().getOrDefault("command", "")).strip().replaceFirst("^/+", "");
+            if (command.isEmpty()) {
+                BentoBox.getInstance().logWarning("A " + TYPE_COMMAND + " button in panel '"
+                        + this.panelTemplate.title() + "' has no data.command, so it was left out.");
+                return null;
+            }
+        } else if (TYPE_CLOSE.equals(type)) {
+            command = null;
+        } else {
+            return null;
+        }
+
+        PanelItemBuilder itemBuilder = new PanelItemBuilder();
+        if (rec.icon() != null) {
+            itemBuilder.icon(rec.icon().clone());
+        }
+        if (rec.title() != null) {
+            itemBuilder.name(this.user.getTranslation(rec.title()));
+        }
+        List<String> description = new ArrayList<>();
+        if (rec.description() != null) {
+            description.add(this.user.getTranslation(rec.description()));
+        }
+        rec.actions().stream().map(ItemTemplateRecord.ActionRecords::tooltip)
+                .filter(tooltip -> tooltip != null && !tooltip.isBlank())
+                .map(this.user::getTranslation).forEach(description::add);
+        itemBuilder.description(description);
+        itemBuilder.clickHandler((panel, clicker, clickType, slot) -> {
+            if (isClickAllowed(rec, clickType)) {
+                clicker.closeInventory();
+                if (command != null) {
+                    clicker.performCommand(command.replace("[player]", clicker.getName()));
+                }
+            }
+            return true;
+        });
+        return itemBuilder.build();
+    }
+
+    /**
+     * @param rec template of a button
+     * @param clickType how the button was clicked
+     * @return true if the template lists no actions, or lists one for this click type
+     */
+    private static boolean isClickAllowed(@NonNull ItemTemplateRecord rec, ClickType clickType) {
+        return rec.actions().isEmpty() || rec.actions().stream()
+                .anyMatch(action -> action.clickType() == clickType || action.clickType() == ClickType.UNKNOWN);
+    }
+
+    /**
+     * This method creates a fallback button from the given fallback record. The record is built
+     * like any other button, so a fallback may itself carry a {@code type} and a further fallback.
+     *
+     * @param fallback the fallback record of the button that could not be created, or null if none
+     * @return PanelItem if the fallback was created successfully, otherwise null.
+     */
+    @Nullable
+    private PanelItem makeFallBack(@Nullable ItemTemplateRecord fallback) {
+        return fallback == null ? null : this.makeButton(fallback);
     }
 
     /**
@@ -405,6 +520,18 @@ public class TemplatedPanel extends Panel {
     private final User user;
 
     /**
+     * Button type, available in every templated panel, that runs a command as the player.
+     * @since 3.24.0
+     */
+    public static final String TYPE_COMMAND = "COMMAND";
+
+    /**
+     * Button type, available in every templated panel, that closes the panel.
+     * @since 3.24.0
+     */
+    public static final String TYPE_CLOSE = "CLOSE";
+
+    /**
      * This map links custom types with their info object.
      */
     private final Map<String, BiFunction<ItemTemplateRecord, ItemSlot, PanelItem>> typeCreators;
@@ -421,8 +548,8 @@ public class TemplatedPanel extends Panel {
 
     /**
      * Stores the parameters for panel title object.
-     * 
+     *
      * @since 1.20.0
      */
-    private final String[] parameters;
+    private String[] parameters;
 }

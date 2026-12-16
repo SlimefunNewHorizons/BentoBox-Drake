@@ -20,6 +20,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Nhấp để chạy [command]]'
   success: '<green>Thành công!</green>'
   invalid: Không hợp lệ
+  misplaced-addon:
+    moved: '<red>[name] là addon của BentoBox và đang nằm trong thư mục plugins. Nó đã được chuyển vào plugins/BentoBox/addons. Hãy khởi động lại máy chủ để tải nó.</red>'
+    move-failed: '<red>[name] là addon của BentoBox và phải nằm trong plugins/BentoBox/addons, không phải thư mục plugins. Hãy chuyển nó vào đó rồi khởi động lại máy chủ.</red>'
+    duplicate: '<red>[name] có ở cả thư mục plugins và plugins/BentoBox/addons. Hãy xóa bản trong thư mục plugins rồi khởi động lại máy chủ.</red>'
   beta: '<light_purple><bold>Lệnh này là trong phiên bản beta. Hãy chắc chắn rằng bạn có bản sao lưu!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Lệnh đã bị hủy.</red>'
@@ -395,11 +399,14 @@ commands:
       description: xem hạng của người chơi trên đảo của họ hoặc đảo của chủ
       rank-is: '<green>Hạng là </green><aqua>[rank] </aqua><green>trên đảo của </green><aqua>[name]</aqua><green>.</green>'
     setrank:
-      parameters: <người chơi> <hạng> [chủ đảo]
-      description: đặt hạng của người chơi trên đảo c��a họ hoặc đảo của chủ
-      unknown-rank: '<red>Hạng không xác định!</red>'
+      parameters: <người chơi> <cấp bậc> [chủ [prefix_island] | x,y,z]
+      description: 'thăng hoặc giáng cấp một người chơi lên một cấp bậc trên [prefix_island] của đội họ, hoặc trên [prefix_island] được chỉ định theo chủ sở hữu hoặc tâm x,y,z'
+      unknown-rank: '<red>Cấp bậc không xác định [rank]. Chọn một trong: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Hạng phải cao hơn khách tham quan.</red>'
+      cannot-set-owner: '<red>Bạn không thể đặt hoặc thay đổi cấp bậc của chủ đảo. Dùng </red><yellow>setowner</yellow><red> để chuyển quyền sở hữu.</red>'
+      already-rank: '<red>[name] đã là [rank] trên [prefix_island] này.</red>'
       rank-set: '<green>Đã đặt hạng t�� </green><aqua>[from] </aqua><green>thành </green><aqua>[to] </aqua><green>trên đảo của </green><aqua>[name]</aqua><green>.</green>'
+      admin-changed-rank: '<gold>Quản trị viên đã đặt cấp bậc của bạn trên [prefix_island] của </gold><aqua>[name]</aqua><gold> thành </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: '[toạ độ x y z]'
       description: đặt vị trí hiện tại hoặc [x y z] là điểm giữa khu vực bảo vệ
@@ -505,6 +512,13 @@ commands:
         no-trash-instructions: Không thể xóa gói mặc định
         permission: Quyền hạn
         no-permission: Không có quyền
+        preview: 'Xem trước cho người chơi'
+        preview-allowed: |-
+          <green>Người chơi có thể xem trước gói này</green>
+          <gray>Nhấp để ẩn</gray>
+        preview-hidden: |-
+          <red>Người chơi không thể xem trước gói này</red>
+          <gray>Nhấp để cho phép</gray>
         perm-required: Yêu cầu
         no-perm-required: Không thể thiết lập quyền cho gói mặc định
         perm-not-required: Không yêu cầu
@@ -518,6 +532,7 @@ commands:
         new-bundle: Gói Mới
         new-bundle-instructions: Nhấp để tạo một gói mới
         name:
+          title: 'Nhập tên'
           quit: quit
           prompt: Nhập một tên, hoặc 'quit' để thoát
           too-long: '<red>Quá dài</red>'
@@ -528,6 +543,7 @@ commands:
           success: Thành công!
           conversation-prefix: '>'
         description:
+          title: 'Mô tả của [name]'
           quit: quit
           instructions: |-
             Nhập mô tả nhiều dòng cho [name]  
@@ -557,6 +573,11 @@ commands:
         edit-commands: Nhấp để chỉnh sửa lệnh
         no-commands: Không có lệnh nào được thiết lập
         commands:
+          title: 'Lệnh cho [name]'
+          help: |
+            <white>Các lệnh chạy khi gói này được dán, mỗi dòng một lệnh.</white>
+            <white>Hỗ trợ các biến <green>[player]</green> và <green>[owner]</green>.</white>
+            <white>Thêm <green>[SUDO]</green> ở đầu để chạy với tư cách người chơi.</white>
           quit: thoát
           clear: xóa
           instructions: |
@@ -723,6 +744,12 @@ commands:
       too-many-islands: '<red>Quá nhiều đảo trong thế giới này. Không có đủ chỗ cho bạn.</red>'
       cannot-create-island: '<red>Chưa tìm thấy vị trí. Thử lại...</red>'
       unable-create-island: '<red>Không thể tạo đảo của bạn. Hãy báo cáo với quản trị viên.</red>'
+      preview:
+        showing: '<green>Đây là </green><white>[name]</white><green>. Hãy bay xung quanh. Bạn sẽ được đưa trở lại sau [number] giây.</green>'
+        choose: '<green><bold>[Chọn cái này]</bold></green>'
+        back: '<yellow><bold>[Quay lại danh sách]</bold></yellow>'
+        ended: '<gray>Đã kết thúc xem trước.</gray>'
+        nothing: '<red>Không có gì để xem trước.</red>'
       creating-island: '<green>Đang tìm vị trí cho đảo của bạn...</green>'
       you-cannot-make: '<red>Bạn không thể tạo thêm đảo nào nữa!</red>'
       max-uses: '<red>Bạn không thể tạo thêm loại [prefix_island] nào nữa!</red>'
@@ -730,6 +757,7 @@ commands:
         <red>Các thành viên trong đội không thể tạo đảo trong cùng một thế giới</red>
         với đội của họ [prefix_island].
       pasting:
+        progress: '<green>Đang xây dựng: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Thời gian dự kiến: </green><aqua>[number] </aqua><green>giây.</green>'
         blocks: '<green>Đang xây dựng: </green><aqua>[number] </aqua><green>khối toàn bộ...</green>'
         entities: '<green>Đang thêm thực thể: </green><aqua>[number] </aqua><green>thực thể toàn bộ...</green>'
@@ -829,6 +857,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Nhấp</aqua> <green>để xem hành động</green>'
+          kick: '<red>Đuổi người chơi</red>'
+          setowner: '<gold>Đặt làm chủ sở hữu</gold>'
+          leave: '<red>Rời nhóm</red>'
+          accept: '<green>Chấp nhận</green>'
+          reject: '<red>Từ chối</red>'
+          back: '<white>Quay lại</white>'
         tips:
           LEFT:
             name: '<aqua>Nhấp Chuột Trái</aqua>'
@@ -925,6 +961,12 @@ commands:
               <aqua>Đang tìm kiếm</aqua>
               <red>[name]</red>
           enter-name: '<green>Nhập tên:</green>'
+          mode:
+            name: '<white>Nhấp vào một người chơi sẽ</white>'
+            invite: '<green>Mời họ vào đội của bạn</green>'
+            coop: '<green>Cho họ chơi chung (coop)</green>'
+            trust: '<green>Tin tưởng họ</green>'
+            change: '<gray>Nhấp để thay đổi</gray>'
           tips:
             LEFT:
               name: '<aqua>Nhấn Chuột Trái</aqua>'
@@ -970,6 +1012,8 @@ commands:
           you-rejected-invite: '<green>Bạn đã từ chối lời mời vào đảo.</green>'
           name-rejected-your-invite: '<red>[name] đã từ chối lời mời vào đảo của bạn!</red>'
         cancel:
+          success: '<green>Đã rút lời mời gửi tới </green><aqua>[name]</aqua><green>.</green>'
+          no-invite: '<red>[name] không có lời mời nào đang chờ tới đảo của bạn.</red>'
           description: hủy lời mời đang chờ của bạn
       leave:
         cannot-leave: >-
@@ -1078,6 +1122,15 @@ protection:
       name: Tương tác với Allay và Copper Golem
       description: Cho phép đưa và nhận vật phẩm từ/đến Allay và Copper Golem
       hint: Tương tác Allay và Copper Golem đã bị tắt
+    ALLOW_MOBS:
+      description: |-
+        <green>Thực thể luôn xuất hiện,</green>
+        <green>ngay cả khi việc sinh</green>
+        <green>động vật hoặc quái vật</green>
+        <green>đã bị tắt.</green>
+      name: '<yellow>Loại thực thể luôn được phép</yellow>'
+      always: '<green>Luôn xuất hiện</green>'
+      flags: '<gray>Theo cờ sinh thực thể</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Bật/Tắt sinh thú tự nhiên
       name: Sinh thú tự nhiên
@@ -1299,6 +1352,11 @@ protection:
       description: Bật/Tắt sử dụng
       name: Bàn chế tạo
       hint: Đã tắt tương tác với bàn chế tạo
+    CREEPER_BLOCK_DAMAGE:
+      description: |
+        <green>Bật/Tắt việc Creeper</green>
+        <green>phá khối trên đảo này</green>
+      name: Creeper phá khối
     CREEPER_DAMAGE:
       description: |
         <green>Bật/Tắt bảo vệ khỏi</green>
@@ -1560,6 +1618,14 @@ protection:
       name: Nhãn ghi tên
       description: Bật/Tắt sử dụng
       hint: Đã tắt tương tác với nhãn ghi tên
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP ngoài đảo
+      description: |-
+        <red>Bật/Tắt PVP ở nơi</red>
+        <red>không có đảo nào.</red>
+
+        <green>Trên một hòn đảo, thiết lập PVP</green>
+        <green>của chính đảo đó luôn được áp dụng.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Sinh quái tự nhiên ngoài đảo
       description: |-
@@ -2106,6 +2172,8 @@ panel:
         <green>Cho phép BentoBox kết nối GitHub trong</green>
         <green>tệp tùy chỉnh và thử lại sau.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<dark_green><bold>Nhà [prefix_island] của bạn</bold></dark_green>'
     buttons:
@@ -2176,13 +2244,45 @@ panels:
     next:
       name: '<white><bold>Trang tiếp theo</bold></white>'
       description: '<gray>Chuyển sang trang [number]</gray>'
+  picker:
+    back:
+      name: '<white><bold>Quay lại</bold></white>'
+      description: '<gray>Quay lại mà không chọn.</gray>'
+    inventory:
+      name: '<white><bold>Hoặc dùng túi đồ của bạn</bold></white>'
+      description: '<gray>Nhấp vào một vật phẩm trong túi đồ của bạn để chọn.</gray>'
+    search:
+      name: '<white><bold>Tìm kiếm</bold></white>'
+      description: '<gray>Chỉ hiện các tên có chứa đoạn văn bản.</gray>'
+      clear-name: '<white><bold>Xóa tìm kiếm</bold></white>'
+      clear-description: '<gray>Hiện lại tất cả.</gray>'
+      title: '<white>Tìm kiếm</white>'
+      field: 'Tên có chứa'
+      button: '<green>Tìm kiếm</green>'
   tips:
     click-to-next: '<yellow>Nhấn </yellow><gray>để tiếp theo.</gray>'
     click-to-previous: '<yellow>Nhấp </yellow><gray>để trở về trước.</gray>'
+    right-click-to-preview: '<yellow>Nhấp chuột phải </yellow><gray>để xem trước.</gray>'
     click-to-choose: '<yellow>Nhấn </yellow><gray>để chọn.</gray>'
     click-to-toggle: '<yellow>Nhấp </yellow><gray>để chuyển đổi.</gray>'
     left-click-to-cycle-down: '<yellow>Nhấn chuột trái </yellow><gray>để chuyển xuống.</gray>'
     right-click-to-cycle-up: '<yellow>Nhấp chuột phải </yellow><gray>để xoay lên trên.</gray>'
+prompts:
+  buttons:
+    submit: '<green>Gửi</green>'
+  chat:
+    instructions: '<gray>Nhập câu trả lời vào khung chat, hoặc nhập </gray><aqua>[cancel]</aqua><gray> để hủy.</gray>'
+    lines-instructions: '<gray>Nhập từng dòng một vào khung chat. Nhập </gray><aqua>[done]</aqua><gray> để hoàn tất, hoặc </gray><aqua>[cancel]</aqua><gray> để hủy.</gray>'
+    confirm-instructions: '<gray>Nhập </gray><aqua>[confirm]</aqua><gray> vào khung chat để xác nhận. Nhập bất cứ gì khác sẽ hủy.</gray>'
+    cancel-word: 'huy'
+    done-word: 'xong'
+    confirm-word: 'xacnhan'
+    timed-out: '<red>Không có câu trả lời - yêu cầu đã bị hủy.</red>'
+  errors:
+    empty: '<red>Hãy nhập gì đó trước.</red>'
+    too-long: '<red>Quá dài. Giới hạn là [number] ký tự.</red>'
+    not-a-number: '<red>Đó không phải là số hợp lệ.</red>'
+    out-of-range: '<red>Nhập một số từ [min] đến [max].</red>'
 successfully-loaded: >
   <gold>  ____             _        ____ </gold><gold> |  _ \           | |      |  _</gold>
   \             <gray>by </gray><green>tastybento </green><gray>and </gray><green>Poslovitch </green><gold> | |_) | ___ _ __ |</gold>

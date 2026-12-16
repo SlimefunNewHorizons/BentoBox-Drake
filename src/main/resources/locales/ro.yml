@@ -20,6 +20,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Dă clic pentru a rula [command]]'
   success: '<green>Succes!</green>'
   invalid: Invalid
+  misplaced-addon:
+    moved: '<red>[name] este un addon BentoBox și se afla în folderul plugins. A fost mutat în plugins/BentoBox/addons. Repornește serverul pentru a-l încărca.</red>'
+    move-failed: '<red>[name] este un addon BentoBox și trebuie pus în plugins/BentoBox/addons, nu în folderul plugins. Mută-l acolo și repornește serverul.</red>'
+    duplicate: '<red>[name] se află atât în folderul plugins, cât și în plugins/BentoBox/addons. Șterge-l pe cel din folderul plugins și repornește serverul.</red>'
   beta: >-
     <light_purple><bold>Această comandă este în versiune beta. Asigurați -vă că aveți copii de</bold></light_purple>
     rezervă!
@@ -405,11 +409,14 @@ commands:
       description: obține rangul unui jucător pe insula lor sau pe insula proprietarului
       rank-is: '<green>Rank este </green><aqua>[rank] </aqua><green>pe insula </green><aqua>[name] </aqua><green>.</green>'
     setrank:
-      parameters: <player> <rank> [proprietarul insulei]
-      description: stabiliți rangul unui jucător pe insula lor sau pe insula proprietarului
-      unknown-rank: '<red>Rang necunoscut!</red>'
+      parameters: <jucător> <rang> [proprietarul [prefix_island] | x,y,z]
+      description: 'promovează sau retrogradează un jucător la un rang pe [prefix_island] echipei sale, sau pe [prefix_island] indicată prin proprietar sau centrul x,y,z'
+      unknown-rank: '<red>Rang necunoscut [rank]. Alege unul dintre: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Rank trebuie să fie mai mare decât vizitatorul.</red>'
+      cannot-set-owner: '<red>Nu poți seta sau schimba rangul proprietarului. Folosește </red><yellow>setowner</yellow><red> pentru a transfera proprietatea.</red>'
+      already-rank: '<red>[name] este deja [rank] pe această [prefix_island].</red>'
       rank-set: '<green>Rang setat de la </green><aqua>[from] </aqua><green>la </green><aqua>[to] </aqua><green>pe insula </green><aqua>[name] </aqua><green>.</green>'
+      admin-changed-rank: '<gold>Un admin ți-a setat rangul pe [prefix_island] lui </gold><aqua>[name]</aqua><gold> la </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: '[ coordonatele x y z ]'
       description: >-
@@ -521,6 +528,13 @@ commands:
         no-trash-instructions: Nu se poate coșul de gunoi implicit
         permission: Permisiune
         no-permission: Fara permisiune
+        preview: 'Previzualizare pentru jucători'
+        preview-allowed: |-
+          <green>Jucătorii pot previzualiza acest pachet</green>
+          <gray>Clic pentru a-l ascunde</gray>
+        preview-hidden: |-
+          <red>Jucătorii nu pot previzualiza acest pachet</red>
+          <gray>Clic pentru a-l permite</gray>
         perm-required: Necesar
         no-perm-required: Nu se poate seta permisiunea pentru pachetul implicit
         perm-not-required: Nu este necesar
@@ -534,6 +548,7 @@ commands:
         new-bundle: Pachet nou
         new-bundle-instructions: Faceți clic pentru a crea un pachet nou
         name:
+          title: 'Introduceți un nume'
           quit: părăsi
           prompt: Introduceți un nume sau „renunțați” pentru a renunța
           too-long: '<red>Prea mult</red>'
@@ -544,6 +559,7 @@ commands:
           success: Succes!
           conversation-prefix: '>'
         description:
+          title: 'Descrierea pentru [name]'
           quit: părăsi
           instructions: |
             Introduceți o descriere pe mai multe linii pentru [name]
@@ -573,6 +589,11 @@ commands:
         edit-commands: Click pentru a edita comenzile
         no-commands: Nu sunt comenzi setate
         commands:
+          title: 'Comenzi pentru [name]'
+          help: |
+            <white>Comenzi rulate când acest pachet este lipit, câte una pe linie.</white>
+            <white>Acceptă substituenții <green>[player]</green> și <green>[owner]</green>.</white>
+            <white>Puneți <green>[SUDO]</green> în față pentru a rula ca jucător.</white>
           quit: ieșire
           clear: șterge
           instructions: |
@@ -750,6 +771,12 @@ commands:
       unable-create-island: >-
         <red>Insula dvs. nu a putut fi generată, vă rugăm să contactați un</red>
         administrator.
+      preview:
+        showing: '<green>Aceasta este </green><white>[name]</white><green>. Zboară în jurul ei. Vei fi adus înapoi în [number] secunde.</green>'
+        choose: '<green><bold>[Alege-o pe aceasta]</bold></green>'
+        back: '<yellow><bold>[Înapoi la listă]</bold></yellow>'
+        ended: '<gray>Previzualizarea s-a încheiat.</gray>'
+        nothing: '<red>Nu este nimic de previzualizat.</red>'
       creating-island: '<green>Găsirea unui loc pentru insula ta ...</green>'
       you-cannot-make: '<red>Nu mai poți face insule!</red>'
       max-uses: '<red>Nu mai poți face din acel tip de insulă!</red>'
@@ -757,6 +784,7 @@ commands:
         <red>Membrii echipei nu pot face insule în aceeași lume cu insula echipei</red>
         lor.
       pasting:
+        progress: '<green>Construire: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Timp estimat: </green><aqua>[number] </aqua><green>secunde.</green>'
         blocks: '<green>Construiți-l bloc cu bloc: </green><aqua>[number] </aqua><green>blocuri în toate ...</green>'
         entities: '<green>Completarea cu entități: </green><aqua>[number] </aqua><green>entități în toate ...</green>'
@@ -859,6 +887,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Clic</aqua> <green>pentru acțiuni</green>'
+          kick: '<red>Elimină jucătorul</red>'
+          setowner: '<gold>Fă-l proprietar</gold>'
+          leave: '<red>Părăsește echipa</red>'
+          accept: '<green>Acceptă</green>'
+          reject: '<red>Respinge</red>'
+          back: '<white>Înapoi</white>'
         tips:
           LEFT:
             name: '<aqua>Faceți clic stânga</aqua>'
@@ -965,6 +1001,12 @@ commands:
               <aqua>Căutând</aqua>
               <red>[name]</red>
           enter-name: '<green>Introduceți numele:</green>'
+          mode:
+            name: '<white>Clic pe un jucător</white>'
+            invite: '<green>Îl invită în echipa ta</green>'
+            coop: '<green>Cooperează cu el</green>'
+            trust: '<green>Îi acordă încredere</green>'
+            change: '<gray>Clic pentru a schimba</gray>'
           tips:
             LEFT:
               name: '<aqua>Clic stânga</aqua>'
@@ -1012,6 +1054,8 @@ commands:
           name-rejected-your-invite: '<red>[name] a respins invitația dvs. la insulă!</red>'
         cancel:
           description: anulați invitația în așteptare pentru a vă alătura insulei
+          success: '<green>Invitația pentru </green><aqua>[name]</aqua><green> a fost retrasă.</green>'
+          no-invite: '<red>[name] nu are nicio invitație în așteptare pe insula ta.</red>'
       leave:
         cannot-leave: >-
           <red>Proprietarii nu pot pleca! Deveniți mai întâi membru sau dați cu</red>
@@ -1120,6 +1164,15 @@ protection:
       name: Interacțiunea Allay și Copper Golem
       description: Permiteți să dați și să luați articole către/de la Allay și Copper Golem
       hint: Interacțiunea Allay și Copper Golem a fost dezactivată
+    ALLOW_MOBS:
+      description: |-
+        <green>Entități care apar</green>
+        <green>întotdeauna, chiar dacă</green>
+        <green>apariția animalelor sau a</green>
+        <green>monștrilor este oprită.</green>
+      name: '<yellow>Tipuri de entități permise mereu</yellow>'
+      always: '<green>Apare întotdeauna</green>'
+      flags: '<gray>Urmează flag-urile de apariție</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Comutați reproducerea animalelor naturale
       name: Spawn natural animal
@@ -1341,6 +1394,11 @@ protection:
       description: Comutați utilizarea
       name: Banci de lucru
       hint: Accesul la bancă de lucru este dezactivat
+    CREEPER_BLOCK_DAMAGE:
+      description: |
+        <green>Comută dacă creeperii</green>
+        <green>distrug blocuri pe această insulă</green>
+      name: Daune creeper asupra blocurilor
     CREEPER_DAMAGE:
       description: |
         <green>târâtor Toggle</green>
@@ -1607,6 +1665,14 @@ protection:
       name: Etichete de nume
       description: Comutați utilizarea
       hint: Interacțiunea etichetei de nume a fost dezactivată
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP în afara insulelor
+      description: |-
+        <red>Activează/dezactivează PVP acolo</red>
+        <red>unde nu există nicio insulă.</red>
+
+        <green>Pe o insulă se aplică întotdeauna</green>
+        <green>propria ei setare PVP.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Creatură naturală care dă naștere în afara razei de acțiune
       description: >-
@@ -2175,6 +2241,8 @@ panel:
         <italic>Permiteți BentoBox să se conecteze la GitHub în</italic>
         <green>configurația sau încercați din nou mai târziu.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<dark_green><bold>Casele tale de pe insula</bold></dark_green>'
     buttons:
@@ -2245,13 +2313,45 @@ panels:
     next:
       name: '<white><bold>Pagina următoare</bold></white>'
       description: '<gray>Comutați la pagina [number].</gray>'
+  picker:
+    back:
+      name: '<white><bold>Înapoi</bold></white>'
+      description: '<gray>Mergi înapoi fără a alege.</gray>'
+    inventory:
+      name: '<white><bold>Sau folosește inventarul tău</bold></white>'
+      description: '<gray>Dă clic pe un obiect din inventarul tău pentru a-l alege.</gray>'
+    search:
+      name: '<white><bold>Caută</bold></white>'
+      description: '<gray>Afișează doar numele care conțin un text.</gray>'
+      clear-name: '<white><bold>Șterge căutarea</bold></white>'
+      clear-description: '<gray>Afișează din nou totul.</gray>'
+      title: '<white>Caută</white>'
+      field: 'Numele conține'
+      button: '<green>Caută</green>'
   tips:
     click-to-next: '<yellow>Faceți clic pe </yellow><gray>pentru următorul.</gray>'
     click-to-previous: '<yellow>Faceți clic pe </yellow><gray>pentru anterior.</gray>'
+    right-click-to-preview: '<yellow>Clic dreapta </yellow><gray>pentru previzualizare.</gray>'
     click-to-choose: '<yellow>Faceți clic pe </yellow><gray>pentru a selecta.</gray>'
     click-to-toggle: '<yellow>Faceți clic pe </yellow><gray>pentru a comuta.</gray>'
     left-click-to-cycle-down: '<yellow>Faceți clic stânga pe </yellow><gray>pentru a merge în jos.</gray>'
     right-click-to-cycle-up: '<yellow>Faceți clic dreapta pe </yellow><gray>pentru a merge în sus.</gray>'
+prompts:
+  buttons:
+    submit: '<green>Trimite</green>'
+  chat:
+    instructions: '<gray>Scrieți răspunsul în chat sau scrieți </gray><aqua>[cancel]</aqua><gray> pentru a anula.</gray>'
+    lines-instructions: '<gray>Scrieți câte o linie în chat. Scrieți </gray><aqua>[done]</aqua><gray> pentru a termina sau </gray><aqua>[cancel]</aqua><gray> pentru a anula.</gray>'
+    confirm-instructions: '<gray>Scrieți </gray><aqua>[confirm]</aqua><gray> în chat pentru a confirma. Orice altceva anulează.</gray>'
+    cancel-word: 'anulare'
+    done-word: 'gata'
+    confirm-word: 'confirm'
+    timed-out: '<red>Niciun răspuns - cerere anulată.</red>'
+  errors:
+    empty: '<red>Scrieți mai întâi ceva.</red>'
+    too-long: '<red>Este prea lung. Limita este de [number] caractere.</red>'
+    not-a-number: '<red>Acesta nu este un număr valid.</red>'
+    out-of-range: '<red>Introduceți un număr de la [min] la [max].</red>'
 successfully-loaded: >
 
   <gold>  ____             _        ____</gold>

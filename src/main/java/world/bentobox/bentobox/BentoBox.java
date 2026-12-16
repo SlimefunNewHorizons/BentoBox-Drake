@@ -23,6 +23,7 @@ import world.bentobox.bentobox.api.localization.TextVariables;
 import world.bentobox.bentobox.api.panels.Panel;
 import world.bentobox.bentobox.api.user.Notifier;
 import world.bentobox.bentobox.api.user.User;
+import world.bentobox.bentobox.blueprints.BlueprintPreview;
 import world.bentobox.bentobox.database.AbstractDatabaseHandler;
 import world.bentobox.bentobox.database.DatabaseSetup;
 import world.bentobox.bentobox.hooks.BentoBoxHookRegistrar;
@@ -58,6 +59,10 @@ import world.bentobox.bentobox.versions.ServerCompatibility;
 public class BentoBox extends JavaPlugin implements Listener {
 
     private static final String PANELS = "panels";
+    /** Panel templates written to the panels folder on first start, without extension. */
+    private static final List<String> DEFAULT_PANELS = List.of("island_creation_panel", "language_panel",
+            "island_homes_panel", "team_invite_panel", "team_panel", "settings_panel", "admin_settings_panel",
+            "command_ranks_panel");
 
     private static BentoBox instance;
 
@@ -112,7 +117,8 @@ public class BentoBox extends JavaPlugin implements Listener {
 
     private HeadGetter headGetter;
 
-    private boolean isLoaded;
+    // Read from async threads (database handlers, HeadGetter), so must be volatile
+    private volatile boolean isLoaded;
 
     // Metrics
     @Nullable
@@ -122,7 +128,8 @@ public class BentoBox extends JavaPlugin implements Listener {
 
     private BukkitTask blueprintLoadingTask;
 
-    private boolean shutdown;
+    // Read from async threads (database handlers, HeadGetter), so must be volatile
+    private volatile boolean shutdown;
 
     @Override
     public void onEnable(){
@@ -348,6 +355,7 @@ public class BentoBox extends JavaPlugin implements Listener {
         }
 
         HeadGetter.shutdown();
+        BlueprintPreview.endAll(this);
 
         if (addonsManager != null) {
             addonsManager.disableAddons();
@@ -503,29 +511,11 @@ public class BentoBox extends JavaPlugin implements Listener {
         }
         log("Saving default panels...");
 
-        if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, "island_creation_panel.yml"))) {
-            log("Saving default island_creation_panel...");
-            this.saveResource("panels/island_creation_panel.yml", false);
-        }
-
-        if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, "language_panel.yml"))) {
-            log("Saving default language_panel...");
-            this.saveResource("panels/language_panel.yml", false);
-        }
-
-        if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, "island_homes_panel.yml"))) {
-            log("Saving default island_homes_panel...");
-            this.saveResource("panels/island_homes_panel.yml", false);
-        }
-
-        if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, "team_invite_panel.yml"))) {
-            log("Saving default team_invite_panel...");
-            this.saveResource("panels/team_invite_panel.yml", false);
-        }
-
-        if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, "team_panel.yml"))) {
-            log("Saving default team_panel...");
-            this.saveResource("panels/team_panel.yml", false);
+        for (String panel : DEFAULT_PANELS) {
+            if (!Files.exists(Path.of(this.getDataFolder().getPath(), PANELS, panel + ".yml"))) {
+                log("Saving default " + panel + "...");
+                this.saveResource(PANELS + "/" + panel + ".yml", false);
+            }
         }
 
         return true;

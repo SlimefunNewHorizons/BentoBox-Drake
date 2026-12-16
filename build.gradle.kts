@@ -48,7 +48,7 @@ paperweight.reobfArtifactConfiguration = io.papermc.paperweight.userdev.ReobfArt
 group = "world.bentobox" // From <groupId>
 
 // Base properties from <properties>
-val buildVersion = "3.22.4"
+val buildVersion = "3.26.0"
 val buildNumberDefault = "-LOCAL" // Local build identifier
 val snapshotSuffix = "-SNAPSHOT"  // Indicates development/snapshot version
 
@@ -89,18 +89,27 @@ val javaVersion = "25"
 val junitVersion = "5.10.2"
 val mockitoVersion = "5.11.0"
 // MockBukkit's modern, per-Minecraft-version artifacts are published to Paper's Maven repo
-// under org.mockbukkit.mockbukkit (see the testImplementation coordinate below). 4.116.1 is the
-// first release with a 26.2 artifact, built against 26.2.build.111-stable.
-val mockBukkitVersion = "4.116.1"
+// under org.mockbukkit.mockbukkit (see the testImplementation coordinate below). 4.119.0 is the
+// first release with a usable 26.3 artifact, built against 26.3.build.200-stable.
+val mockBukkitVersion = "4.119.0"
 val mongodbVersion = "3.12.12"
 val mariadbVersion = "3.0.5"
 val mysqlVersion = "8.0.27"
 val postgresqlVersion = "42.2.18"
 val hikaricpVersion = "5.0.1"
-// Compile against the 26.2 dev bundle MockBukkit 4.116.1 was built against, so the API under
-// test and the API compiled against are the same. Note 26.2 brings Adventure 5, which makes
-// ClickEvent generic (payload() rather than value()) and seals Component so it cannot be mocked.
-val paperVersion = "26.2.build.111-stable"
+// Paper 26.4 (alpha). Code that touches API newer than the oldest supported server (26.3's
+// Cushion, EntityBreakByEntityEvent, STRAW_BED; 26.4's Frostbite, IceBall, BRITTLE_ICE...) must
+// stay guarded (Enums.getIfPresent, or a listener class registered only when the class exists)
+// because the plugin still runs on older lines.
+// Note 26.2 brought Adventure 5, which makes ClickEvent generic (payload() rather than value())
+// and seals Component so it cannot be mocked.
+val paperVersion = "26.3.build.231-stable"
+// The paper-api line tests run against. It must be the MockBukkit artifact's MC line (its
+// registry validation hard-fails on an API/MockBukkit version mismatch); keep it equal to
+// paperVersion unless Paper gets ahead of MockBukkit. It has: there is no mockbukkit-v26.4 yet,
+// so tests run on 26.3. When MockBukkit ships v26.4, set this back to paperVersion and bump the
+// MockBukkit coordinate with it.
+val testPaperVersion = "26.3.build.231-stable"
 val bstatsVersion = "3.0.0"
 val vaultVersion = "1.7.1"
 val levelVersion = "2.21.3"
@@ -216,6 +225,18 @@ repositories {
         filter { includeGroup("us.dynmap") }
     }
     exclusiveContent {
+        forRepository { maven("https://repo.oraxen.com/releases") { name = "Oraxen" } } // Custom items plugin
+        filter { includeGroup("io.th0rgal") }
+    }
+    exclusiveContent {
+        // Nexo's repo also hosts its team.unnamed (creative-*) transitives.
+        forRepository { maven("https://repo.nexomc.com/releases") { name = "Nexo" } } // Custom items/blocks plugin
+        filter {
+            includeGroup("com.nexomc")
+            includeGroup("team.unnamed")
+        }
+    }
+    exclusiveContent {
         forRepository { maven("https://repo.momirealms.net/releases/") { name = "MomiRealms" } } // CraftEngine custom block plugin
         filter { includeGroup("net.momirealms") }
     }
@@ -255,9 +276,10 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:$junitVersion")
     testImplementation("org.mockito:mockito-junit-jupiter:$mockitoVersion")
     testImplementation("org.mockito:mockito-core:$mockitoVersion")
-    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.2:$mockBukkitVersion")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:$mockBukkitVersion")
     testImplementation("org.awaitility:awaitility:$awaitilityVersion")
-    testImplementation("io.papermc.paper:paper-api:$paperVersion")
+    testCompileOnly("io.papermc.paper:paper-api:$paperVersion")
+    testRuntimeOnly("io.papermc.paper:paper-api:$testPaperVersion")
     testImplementation("com.github.MilkBowl:VaultAPI:$vaultVersion")
     testImplementation("me.clip:placeholderapi:$placeholderapiVersion")
     testImplementation("commons-lang:commons-lang:$commonsLangVersion")
@@ -272,12 +294,20 @@ dependencies {
         exclude(group = "org.spigotmc", module = "spigot-api")
     }
     compileOnly("io.lumine:Mythic-Dist:$mythicDistVersion")
+    testImplementation("io.lumine:Mythic-Dist:$mythicDistVersion")
     compileOnly("org.mvplugins.multiverse.core:multiverse-core:$multiverseCore5Version")
     compileOnly("com.onarandombox.multiversecore:multiverse-core:$multiverseCore4Version") {
         exclude(group = "org.spigotmc", module = "spigot-api")
     }
+    testImplementation("org.mvplugins.multiverse.core:multiverse-core:$multiverseCore5Version")
+    testImplementation("com.onarandombox.multiversecore:multiverse-core:$multiverseCore4Version") {
+        isTransitive = false // its old Bukkit API conflicts with paper-api
+    }
     compileOnly("com.github.apachezy:LangUtils:$langUtilsVersion")
     compileOnly("com.github.Slimefun:Slimefun4:$slimefun4Version")
+    testImplementation("com.github.Slimefun:Slimefun4:$slimefun4Version") {
+        isTransitive = false // only BlockStorage is needed, to test SlimefunHook
+    }
     compileOnly("beer.devs:itemsadder-api:$itemsAdderVersion") // Published to Maven Central
     compileOnly("de.oliver:FancyNpcs:$fancyNpcsVersion")
     compileOnly("lol.pyr:znpcsplus-api:$znpcsplusApiVersion")
@@ -320,6 +350,11 @@ dependencies {
 
     // --- Paperweight Development Bundle (Provided by plugin development tools) ---
     paperweight.paperDevBundle(paperVersion)
+}
+
+// Pin the test *runtime* API to the MockBukkit line even though MockBukkit's own pom may drift.
+configurations.named("testRuntimeClasspath") {
+    resolutionStrategy.force("io.papermc.paper:paper-api:$testPaperVersion")
 }
 
 paperweight {

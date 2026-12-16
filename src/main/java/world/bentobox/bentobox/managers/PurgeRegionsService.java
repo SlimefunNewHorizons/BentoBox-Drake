@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,8 +17,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -26,6 +30,7 @@ import world.bentobox.bentobox.BentoBox;
 import world.bentobox.bentobox.api.events.island.IslandEvent;
 import world.bentobox.bentobox.api.events.island.IslandEvent.Reason;
 import world.bentobox.bentobox.database.objects.Island;
+import world.bentobox.bentobox.hooks.SlimefunHook;
 import world.bentobox.bentobox.managers.island.IslandGrid;
 import world.bentobox.bentobox.managers.island.IslandGrid.IslandData;
 import world.bentobox.bentobox.util.Pair;
@@ -52,6 +57,8 @@ import world.bentobox.level.Level;
  * @since 3.15.0
  */
 public class PurgeRegionsService {
+
+    private static final String ISLAND_ID = "Island ID ";
 
     private static final String REGION = "region";
     private static final String ENTITIES = "entities";
@@ -224,8 +231,11 @@ public class PurgeRegionsService {
      * along with any island database entries, island cache entries, and
      * orphaned player data files that correspond to them.
      *
-     * <p>Runs synchronously on the calling thread and performs disk I/O.
-     * Callers must invoke this from an async task. Callers are also
+     * <p>Performs disk I/O on the calling thread and should be invoked from
+     * an async task. The final bookkeeping — firing {@link IslandEvent}s and
+     * removing islands from the cache and database — is hopped onto the main
+     * thread and awaited before this method returns, because Paper only
+     * allows {@link IslandEvent} to be fired synchronously. Callers are also
      * responsible for flushing in-memory chunk state by calling
      * {@code World.save()} on the main thread <b>before</b> dispatching
      * this method — {@code World.save()} is not safe to invoke from an
@@ -243,6 +253,8 @@ public class PurgeRegionsService {
         boolean ok = deleteRegionFiles(scan);
         if (!ok) {
             plugin.logError("Not all region files could be deleted");
+        } else {
+            clearCustomBlockData(scan);
         }
 
         // Collect unique island IDs across all reaped regions. An island
@@ -252,8 +264,13 @@ public class PurgeRegionsService {
             affectedIds.addAll(islandIDs);
         }
 
-        int islandsRemoved = 0;
+        // Phase 1 (calling thread, disk I/O): decide which islands are fully
+        // reaped and delete their orphaned player data. No Bukkit events or
+        // cache/DB mutations happen here — this method is normally invoked
+        // from an async task and IslandEvent may only be fired on the main
+        // thread (Paper enforces this and throws IllegalStateException).
         int islandsDeferred = 0;
+        List<Island> toFinalize = new ArrayList<>();
         for (String islandID : affectedIds) {
             Optional<Island> opt = plugin.getIslands().getIslandById(islandID);
             if (opt.isEmpty()) {
@@ -268,7 +285,7 @@ public class PurgeRegionsService {
                     // Retaining the DB row (deletable=true) lets the next
                     // deleted-sweep retry once the blocker is itself gone.
                     islandsDeferred++;
-                    plugin.log("Island ID " + islandID
+                    plugin.log(ISLAND_ID + islandID
                             + " straddles a blocked region \u2014 DB row retained for next purge sweep");
                     continue;
                 }
@@ -278,7 +295,7 @@ public class PurgeRegionsService {
                 // cache is guaranteed clear.
                 pendingDeletions.add(islandID);
                 islandsDeferred++;
-                plugin.log("Island ID " + islandID
+                plugin.log(ISLAND_ID + islandID
                         + " region files deleted \u2014 DB row deferred to shutdown");
             } else {
                 // Age sweep: regions are old enough that Paper won't have
@@ -288,40 +305,59 @@ public class PurgeRegionsService {
                 List<Pair<Integer, Integer>> residual = findResidualRegions(island, scan.world());
                 if (!residual.isEmpty()) {
                     islandsDeferred++;
-                    plugin.log("Island ID " + islandID + " has " + residual.size()
+                    plugin.log(ISLAND_ID + islandID + " has " + residual.size()
                             + " residual region(s) still on disk: " + residual
                             + " \u2014 DB row retained for a future purge");
                     continue;
                 }
                 deletePlayerFromWorldFolder(scan.world(), islandID, scan.deletableRegions(), scan.days());
-                // For the age sweep, DELETED may never have fired (the island was
-                // pruned by age, not by an explicit /is reset). Fire it now so addons
-                // (Level, OneBlock, etc.) can clean up their per-island data.
-                if (!island.isDeletable()) {
-                    IslandEvent.builder()
-                            .island(island)
-                            .reason(Reason.DELETED)
-                            .build();
-                }
-                plugin.getIslands().getIslandCache().deleteIslandFromCache(islandID);
-                if (plugin.getIslands().deleteIslandId(islandID)) {
-                    plugin.log("Island ID " + islandID + " deleted from cache and database");
-                    islandsRemoved++;
-                    // Fire PURGED so addons that track physical storage state know
-                    // the region files and DB row are both gone.
-                    IslandEvent.builder()
-                            .island(island)
-                            .reason(Reason.PURGED)
-                            .build();
-                }
+                toFinalize.add(island);
             }
         }
+
+        // Phase 2 (main thread): fire events and remove the islands from the
+        // cache and database. Blocks the calling thread until done so the
+        // return value and the summary log below reflect the final state.
+        int islandsRemoved = toFinalize.isEmpty() ? 0 : runOnMainThread(() -> finalizeIslands(toFinalize));
         plugin.log("Purge complete for world " + scan.world().getName()
                 + ": " + scan.deletableRegions().size() + " region(s), "
                 + islandsRemoved + " island(s) removed, "
                 + islandsDeferred + " island(s) deferred"
                 + (scan.days() == 0 ? " (to shutdown)" : " (partial cleanup)"));
         return ok;
+    }
+
+    /**
+     * Clears the block data that other plugins keep outside the region files for
+     * the regions that were just deleted, so it does not come back to life when
+     * the area is used again (#2051).
+     *
+     * <p>Only Slimefun needs this. A failure in the other plugin is logged and
+     * never stops the purge.
+     *
+     * @param scan the scan whose region files have been deleted
+     */
+    private void clearCustomBlockData(PurgeScanResult scan) {
+        plugin.getHooks().getHook("Slimefun").ifPresent(hook -> {
+            try {
+                SlimefunHook slimefun = (SlimefunHook) hook;
+                Set<Pair<Integer, Integer>> regions = scan.deletableRegions().keySet();
+                int cleared = slimefun.clearRegions(scan.world(), regions);
+                World nether = scan.isNether() ? plugin.getIWM().getNetherWorld(scan.world()) : null;
+                if (nether != null) {
+                    cleared += slimefun.clearRegions(nether, regions);
+                }
+                World end = scan.isEnd() ? plugin.getIWM().getEndWorld(scan.world()) : null;
+                if (end != null) {
+                    cleared += slimefun.clearRegions(end, regions);
+                }
+                if (cleared > 0) {
+                    plugin.log("Cleared " + cleared + " Slimefun block(s) from the purged regions");
+                }
+            } catch (Exception | LinkageError e) {
+                plugin.logWarning("Could not clear Slimefun block data for the purged regions: " + e);
+            }
+        });
     }
 
     /**
@@ -367,6 +403,76 @@ public class PurgeRegionsService {
     }
 
     /**
+     * Removes each fully-reaped island from the cache and database, firing
+     * {@link Reason#DELETED} first if the island was never soft-deleted and
+     * {@link Reason#PURGED} once the row is gone. <b>Main thread only</b>:
+     * {@link IslandEvent} is a synchronous event.
+     *
+     * @param islands islands whose region files and player data are already gone
+     * @return the number of islands actually removed from the database
+     */
+    private int finalizeIslands(List<Island> islands) {
+        int removed = 0;
+        for (Island island : islands) {
+            String islandID = island.getUniqueId();
+            // For the age sweep, DELETED may never have fired (the island was
+            // pruned by age, not by an explicit /is reset). Fire it now so addons
+            // (Level, OneBlock, etc.) can clean up their per-island data.
+            if (!island.isDeletable()) {
+                IslandEvent.builder()
+                        .island(island)
+                        .reason(Reason.DELETED)
+                        .build();
+            }
+            plugin.getIslands().getIslandCache().deleteIslandFromCache(islandID);
+            if (plugin.getIslands().deleteIslandId(islandID)) {
+                plugin.log(ISLAND_ID + islandID + " deleted from cache and database");
+                removed++;
+                // Fire PURGED so addons that track physical storage state know
+                // the region files and DB row are both gone.
+                IslandEvent.builder()
+                        .island(island)
+                        .reason(Reason.PURGED)
+                        .build();
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * Runs {@code task} on the main server thread and waits for its result.
+     * If already on the main thread the task runs inline.
+     *
+     * @param task work that must run on the main thread
+     * @return the task's result
+     * @throws IllegalStateException if the task could not be scheduled or failed
+     */
+    private <T> T runOnMainThread(Supplier<T> task) {
+        if (Bukkit.isPrimaryThread()) {
+            return task.get();
+        }
+        CompletableFuture<T> done = new CompletableFuture<>();
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                try {
+                    done.complete(task.get());
+                } catch (Exception e) {
+                    done.completeExceptionally(e);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Typically IllegalPluginAccessException: the plugin is disabling and
+            // the scheduler will not accept new tasks.
+            throw new IllegalStateException("Could not schedule purge finalization on the main thread", e);
+        }
+        try {
+            return done.join();
+        } catch (CompletionException e) {
+            throw new IllegalStateException("Purge finalization failed on the main thread", e.getCause());
+        }
+    }
+
+    /**
      * Returns the region coordinates for every {@code r.X.Z.mca} file still
      * present on disk that overlaps the island's protection box, across the
      * overworld and (if the gamemode owns them) the nether and end
@@ -389,14 +495,12 @@ public class PurgeRegionsService {
         File overworldRegionDir = new File(base, REGION);
 
         World netherWorld = plugin.getIWM().getNetherWorld(overworld);
-        File netherRegionDir = plugin.getIWM().isNetherIslands(overworld)
-                ? new File(netherWorld != null ? resolveDataFolder(netherWorld) : resolveNetherFallback(base), REGION)
-                : null;
+        File netherFolder = netherWorld != null ? resolveDataFolder(netherWorld) : resolveNetherFallback(base);
+        File netherRegionDir = plugin.getIWM().isNetherIslands(overworld) ? new File(netherFolder, REGION) : null;
 
         World endWorld = plugin.getIWM().getEndWorld(overworld);
-        File endRegionDir = plugin.getIWM().isEndIslands(overworld)
-                ? new File(endWorld != null ? resolveDataFolder(endWorld) : resolveEndFallback(base), REGION)
-                : null;
+        File endFolder = endWorld != null ? resolveDataFolder(endWorld) : resolveEndFallback(base);
+        File endRegionDir = plugin.getIWM().isEndIslands(overworld) ? new File(endFolder, REGION) : null;
 
         List<Pair<Integer, Integer>> residual = new ArrayList<>();
         for (int rx = rxMin; rx <= rxMax; rx++) {
@@ -445,18 +549,36 @@ public class PurgeRegionsService {
      * @param scan a prior scan result whose regions should be evicted
      */
     public void evictChunks(PurgeScanResult scan) {
-        if (scan.deletableRegions().isEmpty()) {
+        if (scan.deletableRegions().isEmpty() || scan.world() == null) {
             return;
         }
+        int evicted = evictChunks(scan, scan.deletableRegions().keySet());
+        plugin.log("Purge deleted: evicted " + evicted + " loaded chunk(s) from "
+                + scan.deletableRegions().size() + " target region(s)");
+    }
+
+    /**
+     * Evicts the loaded chunks of a subset of a scan's target regions. This is
+     * {@link #evictChunks(PurgeScanResult)} in instalments: a caller that must
+     * not stall the server can feed it a few regions per tick instead of the
+     * whole scan at once. Must be called on the main thread.
+     *
+     * @param scan the scan the regions belong to
+     * @param regions region coordinates to evict; normally a slice of
+     *                {@code scan.deletableRegions().keySet()}
+     * @return the number of chunks unloaded
+     * @since 3.24.0
+     */
+    public int evictChunks(PurgeScanResult scan, Collection<Pair<Integer, Integer>> regions) {
         World overworld = scan.world();
-        if (overworld == null) {
-            return;
+        if (overworld == null || regions.isEmpty()) {
+            return 0;
         }
         World netherWorld = scan.isNether() ? plugin.getIWM().getNetherWorld(overworld) : null;
         World endWorld = scan.isEnd() ? plugin.getIWM().getEndWorld(overworld) : null;
 
         int evicted = 0;
-        for (Pair<Integer, Integer> coords : scan.deletableRegions().keySet()) {
+        for (Pair<Integer, Integer> coords : regions) {
             int baseCx = coords.x() << 5;   // rX * 32
             int baseCz = coords.z() << 5;
             evicted += evictRegion(overworld, baseCx, baseCz);
@@ -467,8 +589,7 @@ public class PurgeRegionsService {
                 evicted += evictRegion(endWorld, baseCx, baseCz);
             }
         }
-        plugin.log("Purge deleted: evicted " + evicted + " loaded chunk(s) from "
-                + scan.deletableRegions().size() + " target region(s)");
+        return evicted;
     }
 
     private int evictRegion(World world, int baseCx, int baseCz) {
@@ -828,7 +949,7 @@ public class PurgeRegionsService {
         if (parts.length != 2) return null;
         try {
             return new Pair<>(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
-        } catch (NumberFormatException ex) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }
@@ -936,13 +1057,14 @@ public class PurgeRegionsService {
     }
 
     private boolean deleteIfExists(File file) {
-        if (!file.getParentFile().exists()) {
+        File parent = file.getParentFile();
+        if (parent == null || !parent.exists()) {
             return true;
         }
         try {
             Files.deleteIfExists(file.toPath());
             return true;
-        } catch (IOException e) {
+        } catch (IOException _) {
             plugin.logError("Failed to delete file: " + file.getAbsolutePath());
             return false;
         }
@@ -996,7 +1118,7 @@ public class PurgeRegionsService {
     private void deletePlayerFile(File file, String description) {
         try {
             Files.deleteIfExists(file.toPath());
-        } catch (IOException ex) {
+        } catch (IOException _) {
             plugin.logError("Failed to delete " + description + ": " + file.getAbsolutePath());
         }
     }

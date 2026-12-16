@@ -45,6 +45,7 @@ import org.bukkit.util.Vector;
 import com.google.gson.annotations.Expose;
 
 import world.bentobox.bentobox.BentoBox;
+import com.google.gson.annotations.SerializedName;
 
 /**
  * @author tastybento
@@ -104,14 +105,18 @@ public class BlueprintEntity {
     @Expose
     private Integer level;
     @Expose
-    Double MMLevel;
+    @SerializedName("MMLevel")
+    Double mmLevel;
     @Expose
-    Float MMpower;
+    @SerializedName("MMpower")
+    Float mmPower;
     @Expose
-    String MMStance;
+    @SerializedName("MMStance")
+    String mmStance;
     // GSON can serialize records, but the record class needs to be known in advance. So this breaks out the record entries
     @Expose
-    String MMtype;
+    @SerializedName("MMtype")
+    String mmType;
     // Npc storage
     @Expose
     private String npc;
@@ -231,9 +236,33 @@ public class BlueprintEntity {
         if (entity instanceof Hanging hanging) {
             this.setFacing(hanging.getFacing());
         }
-        if (entity instanceof Painting painting && painting.getArt() != null) {
-            this.setPaintingArt(painting.getArt().getKey().toString());
+        if (entity instanceof Painting painting) {
+            this.setPaintingArt(painting.getArt().key().asString());
         }
+        if (!(entity instanceof Display) && !(entity instanceof Hanging)) {
+            // Height within the block, e.g., a boat floating on water or a mob standing on a slab
+            y = entity.getLocation().getY() - entity.getLocation().getBlockY();
+        }
+    }
+
+    /**
+     * Get where to spawn this entity. Entities are pasted at the horizontal centre of their block;
+     * ordinary entities are also raised to the height within the block that they were copied at,
+     * so a boat floats on the water instead of sinking into it. Display and hanging entities
+     * position themselves and are not moved.
+     * @param location the paste location: the bottom centre of the entity's block
+     * @return the spawn location
+     * @since 3.24.0
+     */
+    public Location getSpawnLocation(Location location) {
+        if (type == null || y == 0D) {
+            return location;
+        }
+        Class<?> entityClass = type.getEntityClass();
+        if (entityClass != null && (Display.class.isAssignableFrom(entityClass) || Hanging.class.isAssignableFrom(entityClass))) {
+            return location;
+        }
+        return location.clone().add(0, y, 0);
     }
 
     private void serializeHorseInventory(AbstractHorse horse) {
@@ -303,8 +332,6 @@ public class BlueprintEntity {
         }
         configureAgeable(e);
         configureHorse(e);
-        // Shift to the in-block location (remove the 0.5 that the location serializer used)
-        e.getLocation().add(new Vector(x - 0.5D, y, z - 0.5D));
     }
 
     private void configureAgeable(Entity e) {
@@ -451,10 +478,10 @@ public class BlueprintEntity {
      * @return the mythicMobsRecord
      */
     public MythicMobRecord getMythicMobsRecord() {
-        if (this.MMtype == null || this.MMLevel == null || this.MMpower == null || this.MMStance == null) {
+        if (this.mmType == null || this.mmLevel == null || this.mmPower == null || this.mmStance == null) {
             return null;
         }
-        return new MythicMobRecord(this.MMtype, this.getCustomName(), this.MMLevel, this.MMpower, this.MMStance);
+        return new MythicMobRecord(this.mmType, this.getCustomName(), this.mmLevel, this.mmPower, this.mmStance);
     }
     /**
      * @return the npc
@@ -620,10 +647,10 @@ public class BlueprintEntity {
      */
     public void setMythicMobsRecord(MythicMobRecord mmr) {
         this.setCustomName(mmr.displayName());
-        this.MMtype = mmr.type();
-        this.MMLevel = mmr.level();
-        this.MMStance = mmr.stance();
-        this.MMpower = mmr.power();
+        this.mmType = mmr.type();
+        this.mmLevel = mmr.level();
+        this.mmStance = mmr.stance();
+        this.mmPower = mmr.power();
     }
     /**
      * @param npc the citizen to set

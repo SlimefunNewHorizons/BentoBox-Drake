@@ -27,6 +27,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Натисніть, щоб виконати [command]]'
   success: '<green>Успішно!</green>'
   invalid: Невірно
+  misplaced-addon:
+    moved: '<red>[name] — це аддон BentoBox, і він лежав у теці plugins. Його переміщено до plugins/BentoBox/addons. Перезапустіть сервер, щоб завантажити його.</red>'
+    move-failed: '<red>[name] — це аддон BentoBox, його треба покласти до plugins/BentoBox/addons, а не до теки plugins. Перемістіть його туди й перезапустіть сервер.</red>'
+    duplicate: '<red>[name] лежить і в теці plugins, і в plugins/BentoBox/addons. Видаліть файл із теки plugins і перезапустіть сервер.</red>'
   beta: '<light_purple><bold>Ця команда в бета-версії. Переконайтеся, що маєте резервні копії!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Команду скасовано.</red>'
@@ -356,11 +360,14 @@ commands:
       description: отримати ранг гравця на його [prefix_island] або на [prefix_island] власника
       rank-is: '<green>Ранг </green><aqua>[rank] </aqua><green>на [prefix_island] гравця </green><aqua>[name]</aqua><green>.</green>'
     setrank:
-      parameters: <гравець> <rank> [[prefix_island] owner]
-      description: встановити ранг гравцю на його [prefix_island] або на [prefix_island] власника
-      unknown-rank: '<red>Невідомий ранг!</red>'
+      parameters: <гравець> <ранг> [власник [prefix_island]а | x,y,z]
+      description: 'підвищити або понизити гравця до рангу на [prefix_island]і його команди, або на [prefix_island]і, вказаному за власником чи центром x,y,z'
+      unknown-rank: '<red>Невідомий ранг [rank]. Виберіть один із: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>Ранг має бути вищий за «відвідувач».</red>'
+      cannot-set-owner: '<red>Не можна встановити чи змінити ранг власника. Використайте </red><yellow>setowner</yellow><red>, щоб передати власність.</red>'
+      already-rank: '<red>[name] уже має ранг [rank] на цьому [prefix_island]і.</red>'
       rank-set: '<green>Ранг змінено з </green><aqua>[from] </aqua><green>на </green><aqua>[to] </aqua><green>на [prefix_island] </green><aqua>[name]</aqua><green>.</green>'
+      admin-changed-rank: '<gold>Адміністратор встановив ваш ранг на [prefix_island]і гравця </gold><aqua>[name]</aqua><gold>: </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: '[x y z coords]'
       description: встановити поточну локацію або [x y z] центром зони захисту [prefix_island]
@@ -462,6 +469,13 @@ commands:
         no-trash-instructions: Не можна видаляти пакет за замовчуванням
         permission: Дозвіл
         no-permission: Немає дозволу
+        preview: 'Попередній перегляд для гравців'
+        preview-allowed: |-
+          <green>Гравці можуть переглянути цей набір</green>
+          <gray>Натисніть, щоб приховати</gray>
+        preview-hidden: |-
+          <red>Гравці не можуть переглянути цей набір</red>
+          <gray>Натисніть, щоб дозволити</gray>
         perm-required: Потрібен
         no-perm-required: Не можна встановити дозвіл для пакета за замовчуванням
         perm-not-required: Не потрібен
@@ -475,6 +489,7 @@ commands:
         new-bundle: Новий пакет
         new-bundle-instructions: Натисніть, щоб створити новий пакет
         name:
+          title: 'Введіть назву'
           quit: вийти
           prompt: Введіть ім’я або 'quit' для виходу
           too-long: '<red>Надто довге ім’я. Дозволено лише 32 символи.</red>'
@@ -483,6 +498,7 @@ commands:
           success: Успіх!
           conversation-prefix: '>'
         description:
+          title: 'Опис: [name]'
           quit: вийти
           instructions: |
             Введіть багаторядковий опис для [name]
@@ -512,6 +528,11 @@ commands:
         edit-commands: Натисніть для редагування команд
         no-commands: Команди не встановлені
         commands:
+          title: 'Команди: [name]'
+          help: |
+            <white>Команди, що виконуються під час вставлення цього пакета, по одній у рядку.</white>
+            <white>Підтримує заповнювачі <green>[player]</green> та <green>[owner]</green>.</white>
+            <white>Додайте <green>[SUDO]</green> на початку, щоб виконати від імені гравця.</white>
           quit: вихід
           clear: очистити
           instructions: |
@@ -663,11 +684,18 @@ commands:
       too-many-islands: '<red>У цьому світі забагато [prefix_Islands]: недостатньо місця для вашого.</red>'
       cannot-create-island: '<red>Не вдалося знайти місце вчасно, спробуйте ще раз...</red>'
       unable-create-island: '<red>Ваш [prefix_island] не вдалося згенерувати, зверніться до адміністратора.</red>'
+      preview:
+        showing: '<green>Це </green><white>[name]</white><green>. Облетіть навколо. Через [number] с ви повернетеся назад.</green>'
+        choose: '<green><bold>[Обрати цей]</bold></green>'
+        back: '<yellow><bold>[Назад до списку]</bold></yellow>'
+        ended: '<gray>Перегляд завершено.</gray>'
+        nothing: '<red>Немає чого показувати.</red>'
       creating-island: '<green>Пошук місця для вашого [prefix_island]...</green>'
       you-cannot-make: '<red>Ви більше не можете створювати [prefix_Islands]!</red>'
       max-uses: '<red>Ви більше не можете створювати [prefix_island] цього типу!</red>'
       you-cannot-make-team: '<red>Учасники команди не можуть створювати [prefix_Islands] у тому ж світі, що і їхній [prefix_island].</red>'
       pasting:
+        progress: '<green>Будівництво: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Орієнтовний час: </green><aqua>[number] </aqua><green>сек.</green>'
         blocks: '<green>Будую блок за блоком: всього </green><aqua>[number] </aqua><green>блоків...</green>'
         entities: '<green>Заповнюю сутностями: всього </green><aqua>[number] </aqua><green>сутностей...</green>'
@@ -764,6 +792,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Натисніть</aqua> <green>для дій</green>'
+          kick: '<red>Вигнати гравця</red>'
+          setowner: '<gold>Зробити власником</gold>'
+          leave: '<red>Покинути команду</red>'
+          accept: '<green>Прийняти</green>'
+          reject: '<red>Відхилити</red>'
+          back: '<white>Назад</white>'
         tips:
           LEFT:
             name: '<aqua>ЛКМ</aqua>'
@@ -866,6 +902,12 @@ commands:
               <aqua>Пошук</aqua>
               <red>[name]</red>
           enter-name: '<green>Введіть ім’я:</green>'
+          mode:
+            name: '<white>Натискання на гравця</white>'
+            invite: '<green>Запрошує його до команди</green>'
+            coop: '<green>Коопить його</green>'
+            trust: '<green>Робить його довіреним</green>'
+            change: '<gray>Натисніть, щоб змінити</gray>'
           tips:
             LEFT:
               name: '<aqua>ЛКМ</aqua>'
@@ -910,6 +952,8 @@ commands:
           you-rejected-invite: '<green>Ви відхилили запрошення приєднатися до [prefix_an-island].</green>'
           name-rejected-your-invite: '<red>[name] відхилив(ла) ваше запрошення до [prefix_island]!</red>'
         cancel:
+          success: '<green>Запрошення для </green><aqua>[name]</aqua><green> відкликано.</green>'
+          no-invite: '<red>У [name] немає очікуваного запрошення на ваш острів.</red>'
           description: скасувати очікуюче запрошення приєднатися до вашого [prefix_island]
       leave:
         cannot-leave: '<red>Власники не можуть покинути! Спершу станьте учасником або виженіть усіх.</red>'
@@ -1014,6 +1058,15 @@ protection:
       name: Взаємодія з алаєм і Copper Golem
       description: Дозволити давати/забирати предмети алаю і Copper Golem
       hint: Взаємодію з алаєм і Copper Golem вимкнено
+    ALLOW_MOBS:
+      description: |-
+        <green>Сутності, які з'являються</green>
+        <green>завжди, навіть якщо поява</green>
+        <green>тварин або монстрів</green>
+        <green>вимкнена.</green>
+      name: '<yellow>Завжди дозволені типи сутностей</yellow>'
+      always: '<green>З''являється завжди</green>'
+      flags: '<gray>Залежить від прапорців появи</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Перемикає природний спавн тварин
       name: Природний спавн тварин
@@ -1237,6 +1290,11 @@ protection:
       description: Перемикає використання
       name: Верстаки
       hint: Доступ до верстака вимкнено
+    CREEPER_BLOCK_DAMAGE:
+      description: |
+        <green>Перемикає, чи руйнують</green>
+        <green>кріпери блоки на цьому острові.</green>
+      name: Руйнування блоків кріперами
     CREEPER_DAMAGE:
       description: |
         <green>Перемикає</green>
@@ -1498,6 +1556,14 @@ protection:
       name: Бірки
       description: Перемикає використання
       hint: Взаємодію з бірками вимкнено
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP за межами островів
+      description: |-
+        <red>Увімкнути/вимкнути PVP там,</red>
+        <red>де немає острова.</red>
+
+        <green>На острові завжди діє його</green>
+        <green>власне налаштування PVP.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Природний спавн істот за межами діапазону
       description: |-
@@ -2041,6 +2107,8 @@ panel:
         <green>у конфігурації або спробуйте пізніше.</green>
 # This section contains values for BentoBox panels.
 panels:
+  settings:
+    title: '[tab]'
   # The section of translations used in [prefix_Island] Homes Panel
   island_homes:
     title: '<dark_green><bold>Ваші домівки [prefix_island]</bold></dark_green>'
@@ -2119,14 +2187,46 @@ panels:
     next:
       name: '<white><bold>Наступна сторінка</bold></white>'
       description: '<gray>Перейти на сторінку [number]</gray>'
+  picker:
+    back:
+      name: '<white><bold>Назад</bold></white>'
+      description: '<gray>Повернутися без вибору.</gray>'
+    inventory:
+      name: '<white><bold>Або скористайтеся своїм інвентарем</bold></white>'
+      description: '<gray>Натисніть на предмет у своєму інвентарі, щоб вибрати його.</gray>'
+    search:
+      name: '<white><bold>Пошук</bold></white>'
+      description: '<gray>Показувати лише назви, що містять текст.</gray>'
+      clear-name: '<white><bold>Скинути пошук</bold></white>'
+      clear-description: '<gray>Знову показати все.</gray>'
+      title: '<white>Пошук</white>'
+      field: 'Назва містить'
+      button: '<green>Пошук</green>'
   tips:
     click-to-next: '<yellow>Клік </yellow><gray>для наступної.</gray>'
     click-to-previous: '<yellow>Клік </yellow><gray>для попередньої.</gray>'
+    right-click-to-preview: '<yellow>ПКМ </yellow><gray>для перегляду.</gray>'
     click-to-choose: '<yellow>Клік </yellow><gray>щоб обрати.</gray>'
     click-to-toggle: '<yellow>Клік </yellow><gray>щоб перемкнути.</gray>'
     left-click-to-cycle-down: '<yellow>ЛКМ </yellow><gray>— прогортати вниз.</gray>'
     right-click-to-cycle-up: '<yellow>ПКМ </yellow><gray>— прогортати вгору.</gray>'
 
+prompts:
+  buttons:
+    submit: '<green>Надіслати</green>'
+  chat:
+    instructions: '<gray>Введіть відповідь у чат або введіть </gray><aqua>[cancel]</aqua><gray>, щоб скасувати.</gray>'
+    lines-instructions: '<gray>Вводьте в чат по одному рядку. Введіть </gray><aqua>[done]</aqua><gray>, щоб завершити, або </gray><aqua>[cancel]</aqua><gray>, щоб скасувати.</gray>'
+    confirm-instructions: '<gray>Введіть </gray><aqua>[confirm]</aqua><gray> у чат для підтвердження. Будь-яка інша відповідь скасовує дію.</gray>'
+    cancel-word: 'скасувати'
+    done-word: 'готово'
+    confirm-word: 'підтвердити'
+    timed-out: '<red>Немає відповіді - запит скасовано.</red>'
+  errors:
+    empty: '<red>Спочатку щось введіть.</red>'
+    too-long: '<red>Це задовго. Обмеження - [number] символів.</red>'
+    not-a-number: '<red>Це не дійсне число.</red>'
+    out-of-range: '<red>Введіть число від [min] до [max].</red>'
 successfully-loaded: |2
 
   <gold>  ____             _        ____</gold>

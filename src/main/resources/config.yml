@@ -204,6 +204,11 @@ island:
   # If this is true, then ones that are used up will not be shown in the island create menu.
   # Added since 2.3.0.
   hide-used-blueprints: false
+  # How long a team, trust or coop invite stays open, in hours.
+  # An invite that is not accepted or declined in this time is withdrawn automatically.
+  # Set to 0 for invites that never expire.
+  # Added since 3.24.0.
+  invite-expiry-hours: 24
   cooldown:
     time:
       # How long a player must wait until they can rejoin a team island after being kicked in minutes.
@@ -234,6 +239,27 @@ island:
     # Team invites will always require confirmation, for safety concerns.
     # Added since 1.8.0.
     invites: false
+  locked-border:
+    # Show a border around a locked island to a player who is turned away from it,
+    # so they can see where the island they cannot enter starts. The border is the
+    # vanilla world border, shown only to that player for a few seconds.
+    # Added since 3.24.0.
+    show: true
+    # Color of the locked island border. Options are RED, GREEN or BLUE.
+    # Added since 3.24.0.
+    color: RED
+  blueprint-preview:
+    # Let players preview a blueprint bundle before they choose it. A right click on a
+    # bundle in the island creation panel takes the player to an empty world kept for
+    # previews, where they can fly around the bundle's overworld blueprint. Only that
+    # player sees the blocks; nothing is built. They are put back when the preview ends.
+    # Only the default bundle can be previewed until other bundles are allowed in the
+    # blueprint management panel.
+    # Added since 3.25.0.
+    enabled: true
+    # How long a preview lasts, in seconds, before the player is put back.
+    # Added since 3.25.0.
+    duration: 60
   # Modal dialog options. Dialogs are the 'menu they can't click away' shown to
   # players for high-friction flows. They require a server that supports dialogs
   # (Minecraft 26+); on older servers every option below falls back automatically
@@ -253,6 +279,10 @@ island:
     # more than one game mode is installed. Off by default: it is intrusive and
     # clicking a game runs that game mode's command for the player.
     game-mode-selection: false
+    # Ask for typed input, such as a name, a number or a description, in a dialog
+    # with a text box instead of asking the player to type it in chat.
+    # Added since 3.25.0.
+    prompts: true
   delay:
     # Time in seconds that players have to stand still before teleport commands activate, e.g. island go.
     time: 0
@@ -281,6 +311,11 @@ island:
   # On the contrary, greater values will make pasting take less time, but this benefit is quickly severely impacted by the
   # resulting amount of chunks that must be loaded to fulfill the process, which often causes the server to hang out.
   paste-speed: 64
+  # Milliseconds per tick that pasting and copying blueprints may use. Blocks are pasted in batches of
+  # paste-speed until this time is used up, so larger islands paste much faster when the server has spare time.
+  # A tick is 50 ms. Lower this if island creation causes lag. 0 pastes a single batch per tick (the old behavior).
+  # Added since 3.24.0.
+  paste-time-budget: 10
   # Island deletion: Number of chunks per world to regenerate per second.
   # If there is a nether and end then 3x this number will be regenerated per second.
   # Smaller values will help reduce noticeable lag but will make deleting take longer.

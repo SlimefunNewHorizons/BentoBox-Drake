@@ -19,6 +19,10 @@ general:
     option: '<yellow>  [command]</yellow>[run_command: [command]][hover: Clique para executar [command]]'
   success: '<green>Sucesso!</green>'
   invalid: Inválido
+  misplaced-addon:
+    moved: '<red>[name] é um addon do BentoBox e estava na pasta plugins. Ele foi movido para plugins/BentoBox/addons. Reinicie o servidor para carregá-lo.</red>'
+    move-failed: '<red>[name] é um addon do BentoBox e deve ficar em plugins/BentoBox/addons, não na pasta plugins. Mova-o para lá e reinicie o servidor.</red>'
+    duplicate: '<red>[name] está na pasta plugins e também em plugins/BentoBox/addons. Apague o que está na pasta plugins e reinicie o servidor.</red>'
   beta: '<light_purple><bold>Este comando está na versão beta. Certifique -se de ter backups!</bold></light_purple>'
   errors:
     command-cancelled: '<red>Comando cancelado.</red>'
@@ -392,15 +396,14 @@ commands:
       description: ver o cargo de um jogador em sua ilha ou na ilha de outro
       rank-is: '<green>Cargo é </green><aqua>[rank] </aqua><green>na ilha de </green><aqua>[name]</aqua><green>.</green>'
     setrank:
-      parameters: <jogador> <cargo> [dono da ilha]
-      description: >-
-        alterar o cargo de um jogador em sua própria ilha ou na ilha do jogador
-        especificado
-      unknown-rank: '<red>Cargo desconhecido!</red>'
+      parameters: <jogador> <cargo> [dono da [prefix_island] | x,y,z]
+      description: 'promove ou rebaixa um jogador para um cargo na [prefix_island] da sua equipe, ou na [prefix_island] indicada pelo dono ou centro x,y,z'
+      unknown-rank: '<red>Cargo desconhecido [rank]. Escolha um de: </red><yellow>[ranks]</yellow>'
       not-possible: '<red>O cargo deve ser maior que visitante.</red>'
-      rank-set: >-
-        <green>Cargo alterado de </green><aqua>[from] </aqua><green>para </green><aqua>[to] </aqua><green>na ilha de </green><aqua></aqua>
-        [name]<green>.</green>
+      cannot-set-owner: '<red>Você não pode definir nem mudar o cargo do dono. Use </red><yellow>setowner</yellow><red> para transferir a propriedade.</red>'
+      already-rank: '<red>[name] já é [rank] nesta [prefix_island].</red>'
+      rank-set: '<green>Cargo alterado de </green><aqua>[from] </aqua><green>para </green><aqua>[to] </aqua><green>na ilha de </green><aqua></aqua> [name]<green>.</green>'
+      admin-changed-rank: '<gold>Um admin definiu seu cargo na [prefix_island] de </gold><aqua>[name]</aqua><gold> como </gold><aqua>[rank]</aqua><gold>.</gold>'
     setprotectionlocation:
       parameters: As coordenadas [x y z]
       description: >-
@@ -514,6 +517,13 @@ commands:
         no-trash-instructions: Não é possível descartar o pacote padrão
         permission: Permissão
         no-permission: Sem Permissão
+        preview: 'Prévia para jogadores'
+        preview-allowed: |-
+          <green>Os jogadores podem ver este pacote</green>
+          <gray>Clique para ocultar</gray>
+        preview-hidden: |-
+          <red>Os jogadores não podem ver este pacote</red>
+          <gray>Clique para permitir</gray>
         perm-required: Necessária
         no-perm-required: Não é possível definir perm para o pacote padrão
         perm-not-required: Não necessária
@@ -527,6 +537,7 @@ commands:
         new-bundle: Novo Pacote
         new-bundle-instructions: Clique para fazer um novo pacote
         name:
+          title: 'Digite um nome'
           quit: sair
           prompt: Digite um nome, ou 'quit' para sair
           too-long: '<red>Muito comprido</red>'
@@ -537,6 +548,7 @@ commands:
           success: Sucesso!
           conversation-prefix: '>'
         description:
+          title: 'Descrição de [name]'
           quit: sair
           instructions: |
             Digite uma descrição de várias linhas para [name]
@@ -566,6 +578,11 @@ commands:
         edit-commands: Clique para editar comandos
         no-commands: Nenhum comando definido
         commands:
+          title: 'Comandos de [name]'
+          help: |
+            <white>Comandos executados quando este pacote é colado, um por linha.</white>
+            <white>Suporta os placeholders <green>[player]</green> e <green>[owner]</green>.</white>
+            <white>Coloque <green>[SUDO]</green> na frente para executar como o jogador.</white>
           quit: sair
           clear: limpar
           instructions: |
@@ -731,6 +748,12 @@ commands:
         ser criada.
       cannot-create-island: '<red>Um lugar não foi encontrado a tempo, por favor tente novamente...</red>'
       unable-create-island: '<red>Sua ilha não pôde ser gerada, por favor contate um administrador.</red>'
+      preview:
+        showing: '<green>Esta é </green><white>[name]</white><green>. Voe ao redor. Você voltará em [number] segundos.</green>'
+        choose: '<green><bold>[Escolher esta]</bold></green>'
+        back: '<yellow><bold>[Voltar à lista]</bold></yellow>'
+        ended: '<gray>Prévia encerrada.</gray>'
+        nothing: '<red>Não há nada para mostrar.</red>'
       creating-island: '<green>Encontrando um lugar para sua ilha...</green>'
       you-cannot-make: '<red>Você não pode criar mais ilhas!</red>'
       max-uses: '<red>Você não pode fazer mais desse tipo de [prefix_island]!</red>'
@@ -738,6 +761,7 @@ commands:
         <red>Membros da equipe não podem criar ilhas no mesmo mundo que sua equipe</red>
         [prefix_island].
       pasting:
+        progress: '<green>Construindo: </green><aqua>[number]%</aqua>'
         estimated-time: '<green>Tempo estimado: </green><aqua>[number] </aqua><green>segundos.</green>'
         blocks: '<green>Construindo bloco por bloco: </green><aqua>[number] </aqua><green>blocos no total...</green>'
         entities: '<green>Colocando as criaturas: </green><aqua>[number] </aqua><green>criaturas no total...</green>'
@@ -842,6 +866,14 @@ commands:
             description: '[rank]'
             # Suffix appended to an offline member's name. Placeholder: [last_seen]. Blank for online members.
             last-seen: ' <gray>([last_seen])</gray>'
+        actions:
+          tip: '<aqua>Clique</aqua> <green>para ver ações</green>'
+          kick: '<red>Expulsar jogador</red>'
+          setowner: '<gold>Tornar dono</gold>'
+          leave: '<red>Sair da equipe</red>'
+          accept: '<green>Aceitar</green>'
+          reject: '<red>Recusar</red>'
+          back: '<white>Voltar</white>'
         tips:
           LEFT:
             name: '<aqua>Clique Esquerdo</aqua>'
@@ -940,6 +972,12 @@ commands:
               <aqua>Buscando por</aqua>
               <red>[name]</red>
           enter-name: '<green>Insira o nome:</green>'
+          mode:
+            name: '<white>Clicar em um jogador</white>'
+            invite: '<green>Convida-o para sua equipe</green>'
+            coop: '<green>Torna-o coop</green>'
+            trust: '<green>Confia nele</green>'
+            change: '<gray>Clique para alterar</gray>'
           tips:
             LEFT:
               name: '<aqua>Clique Esquerdo</aqua>'
@@ -988,6 +1026,8 @@ commands:
           name-rejected-your-invite: '<red>[name] rejeitou seu convite a ilha!</red>'
         cancel:
           description: cancelar um convite pendente para se juntar a sua ilha
+          success: '<green>Convite para </green><aqua>[name]</aqua><green> retirado.</green>'
+          no-invite: '<red>[name] não tem nenhum convite pendente para a sua ilha.</red>'
       leave:
         cannot-leave: >-
           <red>Donos não podem sair! Torne-se um membro antes, ou expulse todos os</red>
@@ -1096,6 +1136,15 @@ protection:
       name: Interação com Allay e Copper Golem
       description: Permitir dar e pegar itens do/para Allay e Copper Golem
       hint: Interação com Allay e Copper Golem desabilitada
+    ALLOW_MOBS:
+      description: |-
+        <green>Entidades que sempre</green>
+        <green>aparecem, mesmo quando o</green>
+        <green>surgimento de animais ou</green>
+        <green>monstros está desativado.</green>
+      name: '<yellow>Tipos de entidade sempre permitidos</yellow>'
+      always: '<green>Sempre aparece</green>'
+      flags: '<gray>Segue as flags de surgimento</gray>'
     ANIMAL_NATURAL_SPAWN:
       description: Permitir nascimento natural de animais
       name: Nascimento natural de animais
@@ -1315,6 +1364,11 @@ protection:
       description: Permitir uso
       name: Bancadas de trabalho
       hint: Uso de bancadas de trabalho desabilitado
+    CREEPER_BLOCK_DAMAGE:
+      description: |
+        <green>Alternar se creepers quebram</green>
+        <green>blocos nesta ilha</green>
+      name: Dano de creepers a blocos
     CREEPER_DAMAGE:
       description: |
         <green>Alternar proteção contra</green>
@@ -1579,6 +1633,14 @@ protection:
       name: Etiquetas
       description: Permitir uso
       hint: Interação com etiquetas desabilitada
+    PVP_OUTSIDE_ISLANDS:
+      name: PVP fora das ilhas
+      description: |-
+        <red>Ativar/desativar o PVP onde</red>
+        <red>não há nenhuma ilha.</red>
+
+        <green>Em uma ilha, a configuração de PVP</green>
+        <green>da própria ilha sempre se aplica.</green>
     NATURAL_SPAWNING_OUTSIDE_RANGE:
       name: Nascimento natural de criaturas fora do alcance
       description: |-
@@ -2126,6 +2188,8 @@ panel:
         <green>Permita que BentoBox se conecte ao GitHub na</green>
         <green>configuração ou tente novamente mais tarde.</green>
 panels:
+  settings:
+    title: '[tab]'
   island_homes:
     title: '<dark_green><bold>Suas casas [prefix_island]</bold></dark_green>'
     buttons:
@@ -2196,13 +2260,45 @@ panels:
     next:
       name: '<white><bold>Próxima Página</bold></white>'
       description: '<gray>Mude para a página [number]</gray>'
+  picker:
+    back:
+      name: '<white><bold>Voltar</bold></white>'
+      description: '<gray>Voltar sem escolher.</gray>'
+    inventory:
+      name: '<white><bold>Ou use seu inventário</bold></white>'
+      description: '<gray>Clique em um item do seu inventário para escolhê-lo.</gray>'
+    search:
+      name: '<white><bold>Buscar</bold></white>'
+      description: '<gray>Mostrar apenas nomes que contenham um texto.</gray>'
+      clear-name: '<white><bold>Limpar busca</bold></white>'
+      clear-description: '<gray>Mostrar tudo novamente.</gray>'
+      title: '<white>Buscar</white>'
+      field: 'O nome contém'
+      button: '<green>Buscar</green>'
   tips:
     click-to-next: '<yellow>Clique </yellow><gray>para o próximo.</gray>'
     click-to-previous: '<yellow>Clique </yellow><gray>para anterior.</gray>'
+    right-click-to-preview: '<yellow>Clique direito </yellow><gray>para ver uma prévia.</gray>'
     click-to-choose: '<yellow>Clique </yellow><gray>para selecionar.</gray>'
     click-to-toggle: '<yellow>Clique </yellow><gray>para alternar.</gray>'
     left-click-to-cycle-down: '<yellow>Clique Esquerdo </yellow><gray>para girar para baixo.</gray>'
     right-click-to-cycle-up: '<yellow>Clique Direito </yellow><gray>para alternar para cima.</gray>'
+prompts:
+  buttons:
+    submit: '<green>Enviar</green>'
+  chat:
+    instructions: '<gray>Digite sua resposta no chat, ou digite </gray><aqua>[cancel]</aqua><gray> para cancelar.</gray>'
+    lines-instructions: '<gray>Digite uma linha por vez no chat. Digite </gray><aqua>[done]</aqua><gray> para terminar ou </gray><aqua>[cancel]</aqua><gray> para cancelar.</gray>'
+    confirm-instructions: '<gray>Digite </gray><aqua>[confirm]</aqua><gray> no chat para confirmar. Qualquer outra coisa cancela.</gray>'
+    cancel-word: 'cancelar'
+    done-word: 'pronto'
+    confirm-word: 'confirmar'
+    timed-out: '<red>Sem resposta - pedido cancelado.</red>'
+  errors:
+    empty: '<red>Digite algo primeiro.</red>'
+    too-long: '<red>É longo demais. O limite é de [number] caracteres.</red>'
+    not-a-number: '<red>Isso não é um número válido.</red>'
+    out-of-range: '<red>Digite um número de [min] a [max].</red>'
 successfully-loaded: >
 
   <gold>  ____             _        ____</gold>
